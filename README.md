@@ -17,6 +17,19 @@ brew install --cask allengeer/brews/hotmodel
 
 Skip the trust command if your Homebrew version doesn’t support it. If you already installed HotModel outside Homebrew, keep using the original installer. For a previous tap, see the [migration guide](https://github.com/allengeer/brews#moving-from-separate-taps).
 
+### Manage the Homebrew installation
+
+Use Homebrew to update the app and **Check Now** in HotModel to check for new model revisions. Removing the cask leaves your model library and preferences in place.
+
+To upgrade, run
+
+```sh
+brew update
+brew upgrade --cask allengeer/brews/hotmodel
+```
+
+To uninstall, run `brew uninstall --cask allengeer/brews/hotmodel`. Keep the [shared tap](https://github.com/allengeer/brews) if you use its other casks. [View the cask definition](https://github.com/allengeer/brews/blob/main/Casks/hotmodel.rb).
+
 ## Get started
 
 Run the package in Installer. On the startup volume, HotModel opens automatically for the logged-in desktop user when installation finishes. If no desktop is active, open HotModel from Applications after login. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
