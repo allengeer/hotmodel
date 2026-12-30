@@ -64,6 +64,8 @@ jobs:
           [[ "$(shasum -a 256 HotModel.pkg)" == "$(cat HotModel.pkg.sha256)" ]]
           pkgutil --check-signature HotModel.pkg > signature.txt
           grep -F '1. Developer ID Installer: Lone Star Observatories LLC (Z4XV8FPRJF)' signature.txt
+          xcrun stapler validate HotModel.pkg
+          spctl --assess --type install --verbose=2 HotModel.pkg
           pkgutil --expand-full HotModel.pkg unpacked
           app=unpacked/component.pkg/Payload/HotModel.app
           codesign --verify --strict --deep "$app"
