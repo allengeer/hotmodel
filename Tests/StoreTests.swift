@@ -86,3 +86,26 @@ extension StoreTests {
         }
     }
 }
+
+extension StoreTests {
+    @MainActor func testAboutPanel() async throws {
+        XCTAssertEqual(AboutHotModel.repository.absoluteString,"https://github.com/allengeer/hotmodel")
+        let view = NSHostingView(rootView:AboutHotModel().background(Color(nsColor:.windowBackgroundColor)))
+        view.frame = CGRect(origin:.zero,size:view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
+        view.cacheDisplay(in:view.bounds,to:image)
+        let data = try XCTUnwrap(image.representation(using:.png,properties:[:]))
+        try data.write(to:FileManager.default.temporaryDirectory.appending(path:"HotModel-about.png"))
+    }
+}
+
+extension StoreTests {
+    @MainActor func testFinderIcon() throws {
+        let iconName = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey:"CFBundleIconFile") as? String)
+        let url = try XCTUnwrap(Bundle.main.url(forResource:iconName,withExtension:nil))
+        let icon = try XCTUnwrap(NSImage(contentsOf:url))
+        XCTAssertTrue(icon.representations.contains { $0.pixelsWide == 1024 })
+        XCTAssertTrue(icon.representations.contains { $0.pixelsWide == 16 })
+    }
+}

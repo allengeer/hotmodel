@@ -8,7 +8,10 @@ struct Preferences: View {
     @State private var confirm = false
     var body: some View {
         Form {
-            Section("HotModel updates") { ApplicationUpdateControls(updater:app.updater) }
+            Section("HotModel") {
+                Button("About HotModel") { AboutHotModel.show() }
+                ApplicationUpdateControls(updater:app.updater)
+            }
             Section("Background service") {
                 Toggle("Launch at login",isOn:$login).onChange(of:login) { _,value in app.setLogin(value) }
                 Stepper("Check every \(app.state.hours) hours",value:$app.state.hours,in:1...720)

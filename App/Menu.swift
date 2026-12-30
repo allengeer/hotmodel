@@ -32,6 +32,7 @@ struct MenuPanel: View {
             if !app.message.isEmpty { Text(app.message).foregroundStyle(.orange).lineLimit(3) }
             Divider()
             ApplicationUpdateControls(updater:app.updater)
+            Button("About HotModel") { AboutHotModel.show() }
             HStack {
                 Button("Open HotModel") { app.show() }
                 Spacer()

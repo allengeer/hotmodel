@@ -63,3 +63,43 @@ struct RootView: View {
         }.frame(minWidth:780,idealWidth:900,minHeight:530,idealHeight:610)
     }
 }
+
+struct AboutHotModel: View {
+    static let repository = URL(string:"https://github.com/allengeer/hotmodel")!
+    private static let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
+    private static let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
+
+    var body: some View {
+        VStack(spacing:12) {
+            BrandMark().frame(width:66,height:66)
+                .padding(12).background(Color.white,in:RoundedRectangle(cornerRadius:21))
+            VStack(spacing:4) {
+                Text("HotModel").font(.largeTitle.bold())
+                Text("Version \(Self.version) (\(Self.build))").foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            Text("Manage local models and check for updates from your Mac’s menu bar.")
+                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            Link(destination:Self.repository) {
+                Label("allengeer/hotmodel on GitHub",systemImage:"arrow.up.right.square")
+            }.help(Self.repository.absoluteString)
+            Divider()
+            Text("© 2026 Allen Geer · MIT License").font(.caption).foregroundStyle(.secondary)
+        }.padding(26).frame(width:360)
+    }
+
+    @MainActor static func show() {
+        let identifier = NSUserInterfaceItemIdentifier("HotModelAbout")
+        NSApp.activate(ignoringOtherApps:true)
+        if let existing = NSApp.windows.first(where:{ $0.identifier == identifier }) {
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        let window = NSWindow(contentViewController:NSHostingController(rootView:AboutHotModel()))
+        window.identifier = identifier
+        window.title = "About HotModel"
+        window.styleMask = [.titled,.closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
+}
