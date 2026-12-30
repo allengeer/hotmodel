@@ -5,6 +5,18 @@ A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotMode
 [☕ Buy me a coffee](https://buymeacoffee.com/allengeer)
 
 
+## Install with Homebrew
+
+Use the [shared Homebrew tap](https://github.com/allengeer/brews) on Apple Silicon with macOS 14 or later.
+
+```sh
+brew tap allengeer/brews https://github.com/allengeer/brews.git
+brew trust --cask allengeer/brews/hotmodel
+brew install --cask allengeer/brews/hotmodel
+```
+
+Skip the trust command if your Homebrew version doesn’t support it. If you already installed HotModel outside Homebrew, keep using the original installer. For a previous tap, see the [migration guide](https://github.com/allengeer/brews#moving-from-separate-taps).
+
 ## Get started
 
 Run the package in Installer. On the startup volume, HotModel opens automatically for the logged-in desktop user when installation finishes. If no desktop is active, open HotModel from Applications after login. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
