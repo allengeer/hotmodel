@@ -54,12 +54,27 @@ final class CatalogTests: XCTestCase {
         XCTAssertThrowsError(try Catalog.api("https://untrusted.invalid"))
     }
 
+    func testSetupInventory() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        try fm.createDirectory(at: root.appending(path:"mlx/base"), withIntermediateDirectories:true)
+        defer { try? fm.removeItem(at:root) }
+        for name in ["a.safetensors","b.safetensors","mlx/base/config.json","mlx/base/model.safetensors",
+                     "large-00001-of-00002.gguf","large-00002-of-00002.gguf","unfinished.gguf.part"] {
+            try Data([1,2,3]).write(to:root.appending(path:name))
+        }
+        let items = Inventory.files(at:root,provider:"Local")
+        XCTAssertEqual(Set(items.map(\.name)),["a.safetensors","b.safetensors","base","large.gguf"])
+        XCTAssertEqual(items.first { $0.name == "large.gguf" }?.bytes,6)
+        XCTAssertEqual(items.first { $0.name == "base" }?.format,"Safetensors")
+    }
+
     func testLocalScanIgnoresHiddenArchiveAndGroupsShards() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
         try fm.createDirectory(at: root.appending(path: ".private"), withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
-        for name in ["a.safetensors","b.safetensors","q.gguf",".private/skipped.gguf"] {
+        for name in ["model-00001-of-00002.safetensors","model-00002-of-00002.safetensors","q.gguf",".private/skipped.gguf"] {
             try Data().write(to: root.appending(path: name))
         }
         let items = Inventory.files(at: root, provider: "Local")

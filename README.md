@@ -6,7 +6,7 @@ A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotMode
 
 Run the package in Installer. On the startup volume, HotModel opens automatically for the logged-in desktop user when installation finishes. If no desktop is active, open HotModel from Applications after login. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
 
-1. Choose a writable library folder. Setup times sequential reads of a temporary 64 MiB file and checks available disk space and Metal memory. The optional starter is Qwen2.5 0.5B. Check the model's license and terms on Hugging Face before installing.
+1. Choose a writable library folder. Setup times sequential reads of a temporary 64 MiB file and checks available disk space and Metal memory. Setup previews existing models in the chosen folder and lists detected Ollama and LM Studio models. Empty libraries can install Qwen2.5 0.5B. Check the model's license and terms on Hugging Face before installing.
 2. Choose whether to start at login. macOS may require approval in System Settings under Login Items. The box in the menu bar opens HotModel. Quitting stops background checks.
 3. Use Discover to search Hugging Face. Set filters before searching. Expand a repository to see supported downloads. GPU fit estimates weight size plus 35% overhead against a conservative memory budget. They cannot confirm runtime operators or context length.
 4. Check Now refreshes inventory and checks managed releases. Update Now offers a separate copy or replacement. Preferences controls the interval, inactivity window and automatic behavior. Automatic downloads are off by default. Replacement requires separate consent.

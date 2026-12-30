@@ -21,6 +21,11 @@ struct LocalItem: Hashable, Sendable {
     let path: String
     let provider: String
     let lastUsed: Date?
+    var format: String? = nil
+    var bytes: Int64? = nil
+    var details: String {
+        [format, bytes.map(sizeLabel)].compactMap { $0 }.joined(separator:" · ")
+    }
 }
 
 struct Installed: Codable, Identifiable, Equatable {

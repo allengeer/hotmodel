@@ -22,7 +22,7 @@ enum Inventory {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    static func scan(root: URL) async -> [LocalItem] {
+    static func scan(root: URL?) async -> [LocalItem] {
         async let tags = local(Ollama.self, "http://127.0.0.1:11434/api/tags")
         async let running = local(Ollama.self, "http://127.0.0.1:11434/api/ps")
         async let studio = local(Studio.self, "http://127.0.0.1:1234/api/v0/models")
@@ -34,8 +34,10 @@ enum Inventory {
                 if items.insert(file.path).inserted { result.append(file) }
             }
         }
-        for file in files(at: root, provider: "Local") {
-            if items.insert(file.path).inserted { result.append(file) }
+        if let root {
+            for file in files(at: root, provider: "Local") {
+                if items.insert(file.path).inserted { result.append(file) }
+            }
         }
         let active = Set(await running?.models.map(\.name) ?? [])
         for entry in await tags?.models ?? [] {
@@ -50,17 +52,30 @@ enum Inventory {
     }
 
     static func files(at root: URL, provider: String) -> [LocalItem] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentAccessDateKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentAccessDateKey, .contentModificationDateKey, .fileSizeKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         var indexed = [String: LocalItem]()
+        var representatives = [String:String]()
+        let fm = FileManager.default
         for case let file as URL in walker {
             if Task.isCancelled { break }
             let ext = file.pathExtension.lowercased()
             guard ext == "gguf" || ext == "safetensors",
                   let info = try? file.resourceValues(forKeys: Set(keys)),
                   info.isRegularFile == true, info.isSymbolicLink != true else { continue }
-            let location = ext == "gguf" ? file : file.deletingLastPathComponent()
+            let directory = file.deletingLastPathComponent()
+            let name = file.lastPathComponent
+            let suffix = name.range(of: #"-\d{5}-of-\d{5}\.(gguf|safetensors)$"#, options:[.regularExpression,.caseInsensitive])
+            let stem = suffix.map { String(name[..<$0.lowerBound]) } ?? file.deletingPathExtension().lastPathComponent
+            let bundle = ext == "safetensors" && stem.lowercased() == "model" &&
+                ["config.json","model.safetensors.index.json"].contains { fm.fileExists(atPath:directory.appending(path:$0).path) }
+            let key = directory.path + "/" + stem + (suffix == nil ? "." : ".shards.") + ext
+            let location = bundle ? directory : file
+            let title = bundle ? directory.lastPathComponent : (suffix == nil ? name : stem + "." + ext)
+            let format = ext == "gguf" ? "GGUF" : "Safetensors"
+            let path = min(representatives[key] ?? location.path,location.path)
+            representatives[key] = path
             // The initial write and checksum pass are not evidence that a model was used.
             var used: Date?
             if let item = MDItemCreateWithURL(nil, file as CFURL) {
@@ -70,10 +85,11 @@ enum Inventory {
                access.timeIntervalSince(modified) > 300, access <= Date() {
                 used = max(used ?? .distantPast, access)
             }
-            if let prior = indexed[location.path]?.lastUsed { used = max(prior, used ?? .distantPast) }
-            indexed[location.path] = LocalItem(name: location.lastPathComponent, path: location.path,
-                                              provider: provider, lastUsed: used)
+            if let prior = indexed[key]?.lastUsed { used = max(prior, used ?? .distantPast) }
+            let total = (indexed[key]?.bytes ?? 0) + Int64(info.fileSize ?? 0)
+            indexed[key] = LocalItem(name:title, path:path, provider:provider, lastUsed:used,
+                                     format:format, bytes:total)
         }
-        return Array(indexed.values)
+        return indexed.values.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 }

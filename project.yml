@@ -19,6 +19,8 @@ targets:
     sources:
       - App
       - Core
+      - path: Brand/HotModel.png
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel

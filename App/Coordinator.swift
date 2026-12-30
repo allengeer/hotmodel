@@ -91,7 +91,7 @@ import WidgetKit
                 let path = model.folder.path
                 return item.path == path || item.path.hasPrefix(path + "/")
             }
-        }.map { LocalItem(name:$0.name,path:$0.path,provider:$0.provider,lastUsed:state.observed[$0.path]) }
+        }.map { LocalItem(name:$0.name,path:$0.path,provider:$0.provider,lastUsed:state.observed[$0.path],format:$0.format,bytes:$0.bytes) }
         for i in state.models.indices {
             let path = state.models[i].folder.path
             if let used = items.filter({ $0.path == path || $0.path.hasPrefix(path + "/") }).compactMap(\.lastUsed).max(),
