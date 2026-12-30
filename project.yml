@@ -11,7 +11,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
-    HOTMODEL_GROUP: LOCALDEV00.com.allengeer.hotmodel
+    HOTMODEL_GROUP: LOCALDEV00.codes.lonestar.hotmodel
 targets:
   HotModel:
     type: application
@@ -21,7 +21,7 @@ targets:
       - Core
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel
+        PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/HotModel.entitlements
         ENABLE_APP_SANDBOX: NO
@@ -36,7 +36,7 @@ targets:
       - path: Core/Snapshot.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel.widget
+        PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel.widget
         INFOPLIST_FILE: Widget/Info.plist
         CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
         ENABLE_APP_SANDBOX: YES
@@ -50,7 +50,7 @@ targets:
       - target: HotModel
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel.tests
+        PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HotModel.app/Contents/MacOS/HotModel"
         BUNDLE_LOADER: "$(TEST_HOST)"

@@ -34,3 +34,7 @@ The package script also builds the app. Outputs are `build/HotModel.app` and `bu
 For a signed build, set LSO_TEAM_ID, LSO_APPLICATION_IDENTITY and LSO_INSTALLER_IDENTITY to confirmed LSO values and run `Scripts/package.sh --release`. Install the corresponding Developer ID certificates and private keys in Keychain first. Confirm app group access for both targets. Verify and notarize before external distribution. See [verification](Docs/Verification.md).
 
 MIT license. Model licenses are separate.
+
+## Apple identifiers
+
+The registered macOS app ID is `codes.lonestar.hotmodel` under Lone Star Observatories LLC (Z4XV8FPRJF). The widget uses `codes.lonestar.hotmodel.widget` and the Developer ID build shares `Z4XV8FPRJF.codes.lonestar.hotmodel`. The installer receipt is `codes.lonestar.hotmodel.pkg`. Earlier local builds used a different namespace. Settings, library records and Keychain entries are not automatically migrated.

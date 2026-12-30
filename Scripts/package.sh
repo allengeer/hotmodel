@@ -19,7 +19,7 @@ pkgbuild --analyze --root "$stage/root" "$stage/components.plist"
 # Do not redirect installation to a development copy elsewhere on the Mac.
 plutil -replace 0.BundleIsRelocatable -bool NO "$stage/components.plist"
 pkgbuild --root "$stage/root" --component-plist "$stage/components.plist" --install-location /Applications \
-  --identifier com.allengeer.hotmodel.pkg --version "$version" --ownership recommended "$stage/component.pkg"
+  --identifier codes.lonestar.hotmodel.pkg --version "$version" --ownership recommended "$stage/component.pkg"
 if [[ "$mode" == --release ]]; then
   productbuild --package "$stage/component.pkg" --sign "$LSO_INSTALLER_IDENTITY" --timestamp "$stage/HotModel.pkg"
   report=$(pkgutil --check-signature "$stage/HotModel.pkg")

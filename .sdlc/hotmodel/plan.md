@@ -30,3 +30,4 @@ On macOS 14 and current Apple Silicon, check setup, benchmarking, first install,
 - A managed update is limited to a descendant revision in the same repository with changed weights. Unknown external provenance stays read-only. This can miss releases published under new repository names.
 - Local builds use ad hoc app signing and an unsigned installer until LSO identities are confirmed. They do not establish release readiness.
 - pkgbuild generated a component without BundleIsRelocatable on this host. The script now sets the key whether or not it exists. Verify the expanded installer destination.
+- The owner supplied the registered bundle ID codes.lonestar.hotmodel. The Apple Developer portal confirmed the ID and LSO team Z4XV8FPRJF. Derived widget, test, shared group and installer IDs now follow that namespace. Release builds disable injected debugging entitlements and verify the signed group from XML.
