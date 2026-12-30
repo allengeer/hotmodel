@@ -3,6 +3,7 @@ import ServiceManagement
 import WidgetKit
 
 @MainActor final class Coordinator: ObservableObject {
+    let updater = AppUpdater()
     @Published var state = LibraryState()
     @Published var modelParts = [UUID:[String]]()
     @Published var external = [LocalItem]()
@@ -47,6 +48,7 @@ import WidgetKit
         if !checking { Task { await scan() } }
     }
     func tick() {
+        updater.check()
         guard let root = state.root, fatal.isEmpty else { return }
         guard online else { available = 0; message = "Reconnect the model volume to continue."; return }
         if !recovered {

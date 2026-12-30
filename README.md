@@ -44,3 +44,21 @@ The registered macOS app ID is `codes.lonestar.hotmodel` under Lone Star Observa
 Expand a model to see its path and weight files. Numbered shards and components under a pipeline manifest share a row. Standalone files remain separate. Size sums the detected weights for local groups and the install manifest for managed downloads. Totals exclude unavailable sizes.
 
 Search by name or path, combine format, source and activity filters, and sort by name, size, last use or frequency. The arrow reverses the order. Unknown measurements sort last. Frequency counts calendar days with evidence of activity over the last 30 days. Repeated observations on the same day count once. A loaded model, file access or Mark Used Today can count as activity. The app cannot recover a complete history from before installation.
+
+## HotModel releases
+
+[Latest signed installer](https://github.com/allengeer/hotmodel/releases/latest/download/HotModel.pkg) · [Release history](https://github.com/allengeer/hotmodel/releases)
+
+HotModel checks GitHub for stable app updates at launch and daily while running. Choose **Check for App Updates** from the menu bar or Preferences to check manually. This is separate from model updates. Pause active model transfers before updating. After confirmation, HotModel checks the GitHub SHA-256 digest and LSO Developer ID Installer signature, opens macOS Installer and quits. Complete the installer to restart the app. If installation is cancelled, reopen the existing copy.
+
+GitHub Actions runs XCTest and creates a development package on pull requests and pushes to main. CI artifacts are unsigned and never distributed as app updates. To publish a new version, update MARKETING_VERSION and CURRENT_PROJECT_VERSION, push the matching version tag, then run the following from the tagged checkout with the signing variables set.
+
+```sh
+Scripts/package.sh --release
+tag="v$(plutil -extract CFBundleShortVersionString raw build/HotModel.app/Contents/Info.plist)"
+(cd build && shasum -a 256 HotModel.pkg > HotModel.pkg.sha256)
+gh release create "$tag" --verify-tag --draft --generate-notes build/HotModel.pkg build/HotModel.pkg.sha256
+gh workflow run macos.yml --ref "$tag" -f publish=true
+```
+
+For notarized builds, notarize and staple before calculating the checksum. The release job tests and packages again, verifies the draft installer and publishes only on success. Signing keys remain on the release Mac.

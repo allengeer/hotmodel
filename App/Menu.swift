@@ -31,6 +31,7 @@ struct MenuPanel: View {
             }
             if !app.message.isEmpty { Text(app.message).foregroundStyle(.orange).lineLimit(3) }
             Divider()
+            ApplicationUpdateControls(updater:app.updater)
             HStack {
                 Button("Open HotModel") { app.show() }
                 Spacer()
@@ -79,6 +80,27 @@ struct TransferBar: View {
                 ProgressView(value:app.progress ?? 0)
                 Text("\(app.state.jobs.count) queued · \(sizeLabel(job.release.bytes)) current transfer").font(.caption)
             }
+        }
+    }
+}
+
+struct ApplicationUpdateControls: View {
+    @EnvironmentObject var app: Coordinator
+    @ObservedObject var updater: AppUpdater
+    @State private var confirm = false
+    var body: some View {
+        VStack(alignment:.leading,spacing:6) {
+            if let release = updater.available {
+                Button("Update HotModel to " + release.tag_name + "…") { confirm = true }
+                    .disabled(updater.busy || app.progress != nil)
+                    .confirmationDialog("Quit HotModel and open the verified installer?",isPresented:$confirm,titleVisibility:.visible) {
+                        Button("Download and Install") { updater.install(app) }
+                        Button("Cancel",role:.cancel) {}
+                    }
+                if app.progress != nil { Text("Pause model downloads to update HotModel.").font(.caption) }
+            }
+            Button("Check for App Updates…") { updater.check(manual:true) }.disabled(updater.busy)
+            if !updater.status.isEmpty { Text(updater.status).font(.caption).foregroundStyle(.secondary) }
         }
     }
 }
