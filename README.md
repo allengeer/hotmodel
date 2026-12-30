@@ -1,2 +1,36 @@
-# hotmodel
-OS X AI Model Management App
+# HotModel
+
+A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotModel manages files and metadata. It never runs inference.
+
+## Get started
+
+Open the development package in Installer, then open HotModel from Applications. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
+
+1. Choose a writable library folder. Setup times sequential reads of a temporary 64 MiB file and checks available disk space and Metal memory. The optional starter is Qwen2.5 0.5B. Check the model's license and terms on Hugging Face before installing.
+2. Choose whether to start at login. macOS may require approval in System Settings under Login Items. The box in the menu bar opens HotModel. Quitting stops background checks.
+3. Use Discover to search Hugging Face. Set filters before searching. Expand a repository to see supported downloads. GPU fit estimates weight size plus 35% overhead against a conservative memory budget. They cannot confirm runtime operators or context length.
+4. Check Now refreshes inventory and checks managed releases. Update Now offers a separate copy or replacement. Preferences controls the interval, inactivity window and automatic behavior. Automatic downloads are off by default. Replacement requires separate consent.
+5. Add the HotModel widget from the macOS widget gallery. The extension reads a local status snapshot. Registration and shared access depend on the signing environment.
+
+## Reliability and scope
+
+- Only changed weights on a verified descendant revision in the same repository and variant qualify. New repositories, ambiguous lineage, fine-tunes and incompatible variants require manual review. This intentionally misses some releases. External folders, LM Studio and Ollama provide inventory and usage hints. Manage their files in the source app.
+- Downloads pin a commit, check free space, resume after interruptions and verify persisted bytes against upstream SHA-256 or Git blob IDs. These checks establish integrity relative to the provider, not publisher trust. Never execute untrusted model code.
+- Keep the selected volume mounted. Partial transfers live under `.hotmodel-partials`. Removing a queued job can leave partial bytes there. Archive moves a managed directory to `.hotmodel-archive` on the same volume. It does not reclaim space. Moving a model to Trash requires confirmation.
+- Last use comes from available Spotlight metadata, file access observations or Mark Used Today. Reads by other tools can affect estimates. Unknown use never triggers a forgotten warning.
+- Inventory and settings stay on the Mac. Hugging Face receives search terms and managed model requests. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
+
+## Build
+
+Install Xcode with a macOS SDK and XcodeGen. From the repository root run
+
+```sh
+Scripts/build.sh
+Scripts/package.sh
+```
+
+The package script also builds the app. Outputs are `build/HotModel.app` and `build/HotModel.pkg`. Regenerate with `xcodegen generate` after adding sources.
+
+For a signed build, set LSO_TEAM_ID, LSO_APPLICATION_IDENTITY and LSO_INSTALLER_IDENTITY to confirmed LSO values and run `Scripts/package.sh --release`. Install the corresponding Developer ID certificates and private keys in Keychain first. Confirm app group access for both targets. Verify and notarize before external distribution. See [verification](Docs/Verification.md).
+
+MIT license. Model licenses are separate.

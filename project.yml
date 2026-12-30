@@ -1,0 +1,63 @@
+name: HotModel
+options:
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ARCHS: arm64
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+    HOTMODEL_GROUP: LOCALDEV00.com.allengeer.hotmodel
+targets:
+  HotModel:
+    type: application
+    platform: macOS
+    sources:
+      - App
+      - Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/HotModel.entitlements
+        ENABLE_APP_SANDBOX: NO
+    dependencies:
+      - target: HotModelWidget
+        embed: true
+  HotModelWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Widget
+      - path: Core/Snapshot.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel.widget
+        INFOPLIST_FILE: Widget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
+        ENABLE_APP_SANDBOX: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  HotModelTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: HotModel
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.allengeer.hotmodel.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HotModel.app/Contents/MacOS/HotModel"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  HotModel:
+    build:
+      targets:
+        HotModel: all
+    test:
+      targets: [HotModelTests]

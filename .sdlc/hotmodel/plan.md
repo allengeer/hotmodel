@@ -24,3 +24,9 @@ Missing metadata blocks automatic updates. Unknown usage or GPU support stays un
 ## Proof
 XCTest covers missing and mismatched digests, manual defaults, interval changes, automatic keep-both and replacement consent, GGUF, MLX and Safetensors fixtures, blocked unknown lineage and incompatible variants, database reopen, matching and fine-tune rejection, pagination, GPU estimates, range retries, restart, changed content, corrupt shards, capacity loss, disconnects, rollback, parallel installs, inactivity, archive recovery, wake scheduling and widget snapshots.
 On macOS 14 and current Apple Silicon, check setup, benchmarking, first install, both integrations, preferences, menu actions, login, wake, widget refresh, package signatures and clean installation. Inspect dependencies and actions for inference, training and automatic forgotten-model deletion. Record unavailable checks separately.
+
+## Implementation notes
+- Chunk hashes live alongside staged files so validated progress survives a volume disconnect. SwiftData stores the job, pinned release and destination identity. The resume tests exercise the two-stage design with interrupted transfers.
+- A managed update is limited to a descendant revision in the same repository with changed weights. Unknown external provenance stays read-only. This can miss releases published under new repository names.
+- Local builds use ad hoc app signing and an unsigned installer until LSO identities are confirmed. They do not establish release readiness.
+- pkgbuild generated a component without BundleIsRelocatable on this host. The script now sets the key whether or not it exists. Verify the expanded installer destination.

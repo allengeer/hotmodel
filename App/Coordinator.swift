@@ -1,0 +1,208 @@
+import SwiftUI
+import ServiceManagement
+import WidgetKit
+
+@MainActor final class Coordinator: ObservableObject {
+    @Published var state = LibraryState()
+    @Published var external = [LocalItem]()
+    @Published var checking = false
+    @Published var progress: Double?
+    @Published var message = ""
+    @Published var fatal = ""
+    @Published var available: Int64 = 0
+    @Published var section = "Library"
+    @Published var paused = false
+    private var store: Store?
+    private let downloads = Downloads()
+    private var transfer: Task<Void,Never>?
+    private var retryAfter = Date.distantPast
+    private var timer: Timer?
+    private var wake: NSObjectProtocol?
+    private var started = false
+    private var recovered = false
+    var updates: [Installed] {
+        state.models.filter { !$0.archived && $0.update != nil && $0.note == nil }
+    }
+    var online: Bool {
+        guard let root = state.root, FileManager.default.fileExists(atPath:root.path) else { return false }
+        return state.volume == nil || Hardware.volume(root) == state.volume
+    }
+    init() {
+        do {
+            let storage = try Store(memory:NSClassFromString("XCTestCase") != nil)
+            state = try storage.load()
+            store = storage
+        } catch { fatal = error.localizedDescription }
+    }
+    func start() {
+        guard !started, fatal.isEmpty else { return }
+        started = true
+        timer = Timer.scheduledTimer(withTimeInterval:60,repeats:true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        wake = NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,
+            object:nil,queue:.main) { [weak self] _ in Task { @MainActor in self?.tick() } }
+        tick()
+        if !checking { Task { await scan() } }
+    }
+    func tick() {
+        guard let root = state.root, fatal.isEmpty else { return }
+        guard online else { available = 0; message = "Reconnect the model volume to continue."; return }
+        if !recovered {
+            do { try Storage.recover(root:root); recovered = true }
+            catch { fatal = error.localizedDescription; return }
+        }
+        available = Hardware.free(root)
+        if Scheduler.due(state), Date() >= retryAfter { check() }
+        if !paused { runQueue() }
+    }
+    func save() {
+        do { try store?.save(state) } catch { fatal = error.localizedDescription; return }
+        let snapshot = Snapshot(refreshed:state.lastCheck,entries:state.models.filter { !$0.archived }.map {
+            .init(name:$0.release.repo,version:String($0.release.revision.prefix(8)),status:$0.status)
+        } + external.map { .init(name:$0.name,version:$0.provider,status:"External") })
+        if (try? snapshot.write()) != nil { WidgetCenter.shared.reloadAllTimelines() }
+    }
+    func configure(root: URL, rate: Double?, login: Bool) {
+        state.root = root
+        state.volume = Hardware.volume(root)
+        state.rate = rate
+        save()
+        if login { setLogin(true) }
+        tick()
+    }
+    func setLogin(_ enabled:Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+            if SMAppService.mainApp.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            }
+        } catch { message = "Login item: " + error.localizedDescription }
+    }
+    func scan() async {
+        guard let root = state.root, online else { return }
+        let items = await Inventory.scan(root:root)
+        for item in items {
+            if let date = item.lastUsed { state.observed[item.path] = max(state.observed[item.path] ?? .distantPast,date) }
+        }
+        external = items.filter { item in
+            !state.models.contains { model in
+                let path = model.folder.path
+                return item.path == path || item.path.hasPrefix(path + "/")
+            }
+        }.map { LocalItem(name:$0.name,path:$0.path,provider:$0.provider,lastUsed:state.observed[$0.path]) }
+        for i in state.models.indices {
+            let path = state.models[i].folder.path
+            if let used = items.filter({ $0.path == path || $0.path.hasPrefix(path + "/") }).compactMap(\.lastUsed).max(),
+               used > (state.models[i].lastUsed ?? .distantPast) {
+                state.models[i].lastUsed = used
+            }
+        }
+        save()
+    }
+    func check() {
+        guard !checking, online, fatal.isEmpty else { return }
+        checking = true
+        Task {
+            defer { checking = false }
+            await scan()
+            var failed = false
+            let token = Credentials.read()
+            for model in state.models where !model.archived {
+                do {
+                    let result = try await Updates.newer(model.release,token:token)
+                    guard let i = state.models.firstIndex(where: { $0.id == model.id && $0.release == model.release && !$0.archived }) else { continue }
+                    state.models[i].update = result.flatMap { r in state.models.contains { $0.release == r } ? nil : r }
+                    state.models[i].note = nil
+                    state.models[i].checked = true
+                } catch {
+                    failed = true
+                    if let i = state.models.firstIndex(where: { $0.id == model.id }) {
+                        state.models[i].note = error.localizedDescription
+                    }
+                }
+            }
+            if failed { retryAfter = Date().addingTimeInterval(3600); message = "Some releases could not be verified. See Library." }
+            else { state.lastCheck = Date(); retryAfter = .distantPast }
+            state.jobs += Scheduler.automaticJobs(state)
+            save()
+            if !paused { runQueue() }
+        }
+    }
+    func enqueue(_ release: Release, replacing: UUID? = nil) {
+        guard !state.jobs.contains(where: { $0.release == release }),
+              !state.models.contains(where: { $0.release == release }) else {
+            message = "This version is already installed or queued."
+            return
+        }
+        state.jobs.append(Job(release:release,replace:replacing))
+        save()
+        if !paused { runQueue() }
+    }
+    func pause() { paused = true; transfer?.cancel() }
+    func runQueue() {
+        guard progress == nil, let job = state.jobs.first, let root = state.root,
+              online, fatal.isEmpty else { return }
+        paused = false
+        progress = 0
+        transfer = Task { [self] in
+            defer { progress = nil; transfer = nil; if !paused { runQueue() } }
+            do {
+                let token = Credentials.read()
+                let files = try await Catalog.files(job.release,token:token)
+                try Task.checkCancellation()
+                let previous = state.models.first { $0.id == job.replace && !$0.archived }
+                guard online, job.replace == nil || previous != nil else { throw CocoaError(.fileNoSuchFile) }
+                let target = previous?.folder ?? root.appendingPathComponent(job.name,isDirectory:true)
+                let folder: URL
+                // A crash can occur after atomic activation but before the database commit.
+                if (try? Storage.managed(target,in:root)) != nil,
+                   let data = try? Data(contentsOf:target.appendingPathComponent(Storage.receipt)),
+                   (try? JSONDecoder().decode([Artifact].self,from:data)) == files {
+                    folder = target
+                } else {
+                    folder = try await downloads.install(files:files,root:root,name:job.name,
+                    replacing:previous?.folder,token:token) { [weak self] fraction in
+                        Task { @MainActor [weak self] in
+                            if self?.state.jobs.first?.id == job.id && self?.progress != nil {
+                                self?.progress = fraction
+                            }
+                        }
+                    }
+                }
+                state.models.removeAll { $0.id == job.replace }
+                state.models.append(Installed(release:job.release,folder:folder))
+                for i in state.models.indices where state.models[i].update == job.release {
+                    state.models[i].update = nil
+                }
+                state.jobs.removeFirst()
+                available = Hardware.free(root)
+                save()
+                await scan()
+            } catch {
+                if !paused { message = "Transfer paused. " + error.localizedDescription }
+                paused = true
+            }
+        }
+    }
+    func manage(_ item: Installed, delete: Bool = false) {
+        guard let root = state.root, online, progress == nil, !checking,
+              !state.jobs.contains(where: { $0.replace == item.id }),
+              let i = state.models.firstIndex(where: { $0.id == item.id }) else {
+            message = "Reconnect the volume and finish pending transfers or checks first."
+            return
+        }
+        do {
+            if delete {
+                try Storage.delete(item.folder,root:root)
+                state.models.remove(at:i)
+            } else {
+                state.models[i].folder = try item.archived ? Storage.restore(item.folder,root:root) : Storage.archive(item.folder,root:root)
+                state.models[i].archived.toggle()
+            }
+            available = Hardware.free(root)
+            save()
+        } catch { message = error.localizedDescription }
+    }
+}
