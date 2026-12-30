@@ -2,6 +2,9 @@
 
 A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotModel manages files and metadata. It never runs inference.
 
+[☕ Buy me a coffee](https://buymeacoffee.com/allengeer)
+
+
 ## Get started
 
 Run the package in Installer. On the startup volume, HotModel opens automatically for the logged-in desktop user when installation finishes. If no desktop is active, open HotModel from Applications after login. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.

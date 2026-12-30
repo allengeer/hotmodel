@@ -11,3 +11,5 @@ Found a bug? [Open an issue](https://github.com/allengeer/hotmodel/issues/new) w
 For pull requests, tell me what changed and how you tested it. Link any related issue. The [build instructions](README.md#build) and [verification checklist](Docs/Verification.md) will help you get started. If you're testing replacement, archiving, or deletion, use a disposable library so your working models stay safe.
 
 You're welcome to fork HotModel, adapt it for your own apps, or explore a different approach under the [MIT license](LICENSE). You can use your changes right away, even while a pull request is waiting for review.
+
+If HotModel has saved you some time and you’d like to support development, you can [buy me a coffee](https://buymeacoffee.com/allengeer). ☕
