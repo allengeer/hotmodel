@@ -4,7 +4,7 @@ A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotMode
 
 ## Get started
 
-Open the development package in Installer, then open HotModel from Applications. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
+Run the package in Installer. On the startup volume, HotModel opens automatically for the logged-in desktop user when installation finishes. If no desktop is active, open HotModel from Applications after login. The local build is ad hoc signed and the package is unsigned. Use a verified LSO release for distribution.
 
 1. Choose a writable library folder. Setup times sequential reads of a temporary 64 MiB file and checks available disk space and Metal memory. The optional starter is Qwen2.5 0.5B. Check the model's license and terms on Hugging Face before installing.
 2. Choose whether to start at login. macOS may require approval in System Settings under Login Items. The box in the menu bar opens HotModel. Quitting stops background checks.
