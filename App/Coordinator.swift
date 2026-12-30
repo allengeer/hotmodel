@@ -4,6 +4,7 @@ import WidgetKit
 
 @MainActor final class Coordinator: ObservableObject {
     @Published var state = LibraryState()
+    @Published var modelParts = [UUID:[String]]()
     @Published var external = [LocalItem]()
     @Published var checking = false
     @Published var progress: Double?
@@ -84,17 +85,21 @@ import WidgetKit
         guard let root = state.root, online else { return }
         let items = await Inventory.scan(root:root)
         for item in items {
-            if let date = item.lastUsed { state.observed[item.path] = max(state.observed[item.path] ?? .distantPast,date) }
+            if let date = item.lastUsed { state.recordDay(date,key:item.path); state.observed[item.path] = max(state.observed[item.path] ?? .distantPast,date) }
         }
         external = items.filter { item in
             !state.models.contains { model in
                 let path = model.folder.path
                 return item.path == path || item.path.hasPrefix(path + "/")
             }
-        }.map { LocalItem(name:$0.name,path:$0.path,provider:$0.provider,lastUsed:state.observed[$0.path],format:$0.format,bytes:$0.bytes) }
+        }.map { item in var copy = item; copy.lastUsed = state.observed[item.path]; return copy }
         for i in state.models.indices {
             let path = state.models[i].folder.path
-            if let used = items.filter({ $0.path == path || $0.path.hasPrefix(path + "/") }).compactMap(\.lastUsed).max(),
+            let matches = items.filter { $0.path == path || $0.path.hasPrefix(path + "/") }
+            let key = state.models[i].id
+            modelParts[key] = matches.flatMap(\.parts)
+            for date in matches.compactMap(\.lastUsed) { state.recordDay(date,key:key.uuidString) }
+            if let used = matches.compactMap(\.lastUsed).max(),
                used > (state.models[i].lastUsed ?? .distantPast) {
                 state.models[i].lastUsed = used
             }

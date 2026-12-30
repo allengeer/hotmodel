@@ -38,3 +38,9 @@ MIT license. Model licenses are separate.
 ## Apple identifiers
 
 The registered macOS app ID is `codes.lonestar.hotmodel` under Lone Star Observatories LLC (Z4XV8FPRJF). The widget uses `codes.lonestar.hotmodel.widget` and the Developer ID build shares `Z4XV8FPRJF.codes.lonestar.hotmodel`. The installer receipt is `codes.lonestar.hotmodel.pkg`. Earlier local builds used a different namespace. Settings, library records and Keychain entries are not automatically migrated.
+
+## Reading the model list
+
+Expand a model to see its path and weight files. Numbered shards and components under a pipeline manifest share a row. Standalone files remain separate. Size sums the detected weights for local groups and the install manifest for managed downloads. Totals exclude unavailable sizes.
+
+Search by name or path, combine format, source and activity filters, and sort by name, size, last use or frequency. The arrow reverses the order. Unknown measurements sort last. Frequency counts calendar days with evidence of activity over the last 30 days. Repeated observations on the same day count once. A loaded model, file access or Mark Used Today can count as activity. The app cannot recover a complete history from before installation.

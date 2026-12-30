@@ -3,7 +3,7 @@ import CoreServices
 
 enum Inventory {
     private struct Ollama: Decodable {
-        struct Entry: Decodable { let name: String }
+        struct Entry: Decodable { let name: String; let size: Int64? }
         let models: [Entry]
     }
     private struct Studio: Decodable {
@@ -42,7 +42,7 @@ enum Inventory {
         let active = Set(await running?.models.map(\.name) ?? [])
         for entry in await tags?.models ?? [] {
             result.append(LocalItem(name: entry.name, path: "ollama://" + entry.name, provider: "Ollama",
-                                    lastUsed: active.contains(entry.name) ? Date() : nil))
+                                    lastUsed: active.contains(entry.name) ? Date() : nil,bytes:entry.size))
         }
         for entry in await studio?.data ?? [] {
             result.append(LocalItem(name: entry.id, path: "lmstudio://" + entry.id, provider: "LM Studio",
@@ -52,6 +52,7 @@ enum Inventory {
     }
 
     static func files(at root: URL, provider: String) -> [LocalItem] {
+        let root = root.resolvingSymlinksInPath().standardizedFileURL
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentAccessDateKey, .contentModificationDateKey, .fileSizeKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
@@ -66,13 +67,20 @@ enum Inventory {
                   info.isRegularFile == true, info.isSymbolicLink != true else { continue }
             let directory = file.deletingLastPathComponent()
             let name = file.lastPathComponent
-            let suffix = name.range(of: #"-\d{5}-of-\d{5}\.(gguf|safetensors)$"#, options:[.regularExpression,.caseInsensitive])
+            let suffix = name.range(of: #"[-_]\d+[-_]of[-_]\d+\.(gguf|safetensors)$"#, options:[.regularExpression,.caseInsensitive])
             let stem = suffix.map { String(name[..<$0.lowerBound]) } ?? file.deletingPathExtension().lastPathComponent
             let bundle = ext == "safetensors" && stem.lowercased() == "model" &&
                 ["config.json","model.safetensors.index.json"].contains { fm.fileExists(atPath:directory.appending(path:$0).path) }
-            let key = directory.path + "/" + stem + (suffix == nil ? "." : ".shards.") + ext
-            let location = bundle ? directory : file
-            let title = bundle ? directory.lastPathComponent : (suffix == nil ? name : stem + "." + ext)
+            // A pipeline manifest identifies a single model split across component folders.
+            let parent = directory.deletingLastPathComponent()
+            let candidates = directory.standardizedFileURL == root || directory.path == root.path ? [directory] : [directory,parent]
+            let pipeline = candidates.first { candidate in
+                fm.fileExists(atPath:candidate.appending(path:"model_index.json").path)
+            }
+            let group = pipeline ?? (bundle ? directory : nil)
+            let key = group?.path ?? (directory.path + "/" + stem + (suffix == nil ? "." : ".shards.") + ext)
+            let location = group ?? file
+            let title = group?.lastPathComponent ?? (suffix == nil ? name : stem + "." + ext)
             let format = ext == "gguf" ? "GGUF" : "Safetensors"
             let path = min(representatives[key] ?? location.path,location.path)
             representatives[key] = path
@@ -88,7 +96,8 @@ enum Inventory {
             if let prior = indexed[key]?.lastUsed { used = max(prior, used ?? .distantPast) }
             let total = (indexed[key]?.bytes ?? 0) + Int64(info.fileSize ?? 0)
             indexed[key] = LocalItem(name:title, path:path, provider:provider, lastUsed:used,
-                                     format:format, bytes:total)
+                                     parts:(indexed[key]?.parts ?? []) + [file.path],
+                                     format:pipeline == nil ? format : "Pipeline", bytes:total)
         }
         return indexed.values.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }

@@ -20,7 +20,8 @@ struct LocalItem: Hashable, Sendable {
     let name: String
     let path: String
     let provider: String
-    let lastUsed: Date?
+    var lastUsed: Date?
+    var parts: [String] = []
     var format: String? = nil
     var bytes: Int64? = nil
     var details: String {
@@ -62,6 +63,7 @@ struct LibraryState: Codable, Equatable {
     var models = [Installed]()
     var jobs = [Job]()
     var observed = [String:Date]()
+    var activity: [String:[Date]]?
     var lastCheck: Date?
     var hours = 24
     var days = 90
@@ -70,4 +72,75 @@ struct LibraryState: Codable, Equatable {
     var gpuOnly = false
     var format = "All"
     var task = ""
+}
+
+extension LibraryState {
+    // Count distinct calendar days. Polling one loaded model repeatedly counts once.
+    func activeDays(_ key:String, last:Date?, now:Date = Date()) -> [Date] {
+        let calendar = Calendar.current
+        let start = calendar.date(byAdding:.day,value:-29,to:calendar.startOfDay(for:now))!
+        let dates = (activity?[key] ?? []) + [last].compactMap { $0 }
+        return Set(dates.filter { $0 >= start && $0 <= now }.map { calendar.startOfDay(for:$0) }).sorted()
+    }
+    mutating func recordDay(_ date:Date,key:String) {
+        let days = activeDays(key,last:date)
+        if activity == nil { activity = [:] }
+        if activity?[key] != days { activity?[key] = days }
+    }
+}
+
+struct ModelEntry: Identifiable {
+    let item: LocalItem
+    let managed: Installed?
+    let frequency: Int?
+    let forgotten: Bool
+    var id:String { managed?.id.uuidString ?? item.path }
+    init(_ item:LocalItem, state:LibraryState, managed:Installed? = nil) {
+        self.item = item
+        self.managed = managed
+        let key = managed?.id.uuidString ?? item.path
+        frequency = item.lastUsed == nil ? nil : state.activeDays(key,last:item.lastUsed).count
+        forgotten = Scheduler.forgotten(item.lastUsed,days:state.days)
+    }
+}
+
+struct ModelQuery: Equatable {
+    var search = ""
+    var format = ""
+    var source = ""
+    var usage = ""
+    var order = "Name"
+    var reverse = false
+    func apply(_ entries:[ModelEntry]) -> [ModelEntry] {
+        let matches = entries.filter { row in
+            let item = row.item
+            guard format.isEmpty || item.format == format,
+                  source.isEmpty || item.provider == source,
+                  search.isEmpty || [item.name,item.path,item.provider,row.managed?.release.variant ?? ""].contains(where:{ $0.localizedCaseInsensitiveContains(search) }) else { return false }
+            switch usage {
+            case "Forgotten": return row.forgotten
+            case "Active this month": return (row.frequency ?? 0) > 0
+            case "Unknown use": return row.frequency == nil
+            default: return true
+            }
+        }
+        return matches.sorted { a,b in
+            func compare<T:Comparable>(_ x:T?,_ y:T?) -> Bool? {
+                guard x != y else { return nil }
+                guard let x,let y else { return x != nil }
+                return reverse ? x < y : x > y
+            }
+            let result:Bool?
+            switch order {
+            case "Size": result = compare(a.item.bytes,b.item.bytes)
+            case "Last use": result = compare(a.item.lastUsed,b.item.lastUsed)
+            case "Frequency": result = compare(a.frequency,b.frequency)
+            default: result = nil
+            }
+            if let result { return result }
+            let name = a.item.name.localizedStandardCompare(b.item.name)
+            if name == .orderedSame { return a.id < b.id }
+            return order == "Name" && reverse ? name == .orderedDescending : name == .orderedAscending
+        }
+    }
 }

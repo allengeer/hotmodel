@@ -40,70 +40,199 @@ struct Library: View {
     var inventory: some View {
         let items = app.section == "Updates" ? app.updates : app.state.models.filter { $0.archived == (app.section == "Archive") }
         let external = app.section == "Library" ? app.external : []
-        return List {
-            ForEach(items) { ModelRow(model:$0).padding(.vertical,8) }
-            if !external.isEmpty {
-                Section("External models · manage updates in the source app") {
-                    ForEach(external,id:\.self) { item in
-                        HStack {
-                            VStack(alignment:.leading) {
-                                Text(item.name).font(.headline)
-                                Text(item.provider + " · " + item.path).lineLimit(1).truncationMode(.middle)
-                                if Scheduler.forgotten(item.lastUsed,days:app.state.days) {
-                                    Text("Possibly forgotten · review in source app").foregroundStyle(.orange)
-                                }
-                            }
-                            Spacer()
-                            Button("Open") {
-                                if item.path.hasPrefix("/") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)]) }
-                                else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:item.provider.lowercased().contains("ollama") ? "com.electron.ollama" : "com.lmstudio.app") { NSWorkspace.shared.open(url) }
-                                else { app.message = "Open " + item.provider + " to manage this model." }
-                            }
-                        }
-                    }
-                }
-            }
-        }.overlay {
-            if items.isEmpty && external.isEmpty {
-                ContentUnavailableView {
-                    Label(app.section == "Updates" ? "No verified updates" : "No models here",systemImage:"shippingbox")
-                } actions: { Button("Browse Hugging Face") { app.section = "Discover" } }
-            }
+        let owned = items.map { model in
+            ModelEntry(LocalItem(name:model.release.repo,path:model.folder.path,provider:"HotModel",
+                                 lastUsed:model.lastUsed,parts:app.modelParts[model.id] ?? [],
+                                 format:model.release.format,bytes:model.release.bytes),state:app.state,managed:model)
         }
+        return ModelList(items:owned + external.map { ModelEntry($0,state:app.state) }).id(app.section)
     }
 }
 
-struct ModelRow: View {
+private let sea = Color(red:0.063,green:0.176,blue:0.196)
+private let mintInk = Color(red:0.525,green:0.91,blue:0.824)
+
+struct BrandMark: View {
+    var body:some View {
+        if let url = Bundle.main.url(forResource:"HotModel",withExtension:"png"),
+           let image = NSImage(contentsOf:url) {
+            Image(nsImage:image).resizable().scaledToFit().accessibilityHidden(true)
+        } else { Image(systemName:"square.stack.3d.up.fill") }
+    }
+}
+
+struct ModelList: View {
     @EnvironmentObject var app:Coordinator
-    let model:Installed
-    @State private var action = ""
+    @State private var query = ModelQuery()
+    let items:[ModelEntry]
+    var compact = false
     var body: some View {
-        HStack {
-            VStack(alignment:.leading,spacing:5) {
-                Text(model.release.repo).font(.headline).textSelection(.enabled)
-                Text("\(model.release.format) · \(model.release.variant) · \(model.release.revision.prefix(8)) · \(sizeLabel(model.release.bytes))").foregroundStyle(.secondary)
-                Text(model.status).font(.callout)
-                if !model.archived {
-                    if Scheduler.forgotten(model.lastUsed,days:app.state.days) {
-                        Label("Possibly forgotten · consider archiving or deleting",systemImage:"clock").foregroundStyle(.orange)
+        let rows = query.apply(items)
+        let sizes = rows.compactMap(\.item.bytes)
+        VStack(spacing:0) {
+            HStack(spacing:8) {
+                if !compact { BrandMark().frame(width:24,height:24).padding(5).background(.white,in:RoundedRectangle(cornerRadius:9)) }
+                Text(compact ? "Already installed" : "Models").font(.headline)
+                Text("\(rows.count) of \(items.count)").foregroundStyle(mintInk).monospacedDigit()
+                Spacer()
+                if !sizes.isEmpty {
+                    Text(sizeLabel(sizes.reduce(0,+)) + (sizes.count == rows.count ? "" : " known"))
+                        .fontWeight(.semibold).monospacedDigit()
+                }
+            }.foregroundStyle(.white).padding(compact ? 9 : 14).background(sea)
+            HStack(spacing:8) {
+                TextField("Find a model",text:$query.search).textFieldStyle(.roundedBorder)
+                Menu {
+                    Picker("Format",selection:$query.format) {
+                        Text("All formats").tag("")
+                        ForEach(Set(items.compactMap { $0.item.format }).sorted(),id:\.self) { Text($0).tag($0) }
                     }
-                    Text(model.lastUsed.map { "Last observed use " + $0.formatted(.relative(presentation:.named)) } ?? "Usage unknown").font(.caption)
+                    Picker("Source",selection:$query.source) {
+                        Text("All sources").tag("")
+                        ForEach(Set(items.map { $0.item.provider }).sorted(),id:\.self) { Text($0).tag($0) }
+                    }
+                    Picker("Activity",selection:$query.usage) {
+                        Text("All activity").tag("")
+                        ForEach(["Active this month","Forgotten","Unknown use"],id:\.self) { Text($0).tag($0) }
+                    }
+                    Divider()
+                    Button("Reset All") { query = ModelQuery() }
+                } label: {
+                    Label("Filter",systemImage:[query.source,query.format,query.usage].allSatisfy(\.isEmpty) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }.fixedSize()
+                Picker("Sort by",selection:$query.order) {
+                    ForEach(["Name","Size","Last use","Frequency"],id:\.self) { Text($0).tag($0) }
+                }.labelsHidden().frame(width:103)
+                Button { query.reverse.toggle() } label: {
+                    Image(systemName:(query.order == "Name") != query.reverse ? "arrow.up" : "arrow.down")
+                }.help("Reverse sort order")
+            }.padding(8)
+            let filters = [query.source,query.format,query.usage].filter { !$0.isEmpty }
+            if !filters.isEmpty {
+                HStack {
+                    Text(filters.joined(separator:" · ")).font(.caption)
+                    Spacer()
+                    Button("Clear") { query = ModelQuery() }.buttonStyle(.link)
+                }.padding(.horizontal,10).padding(.bottom,6)
+            }
+            Divider()
+            ScrollView {
+                LazyVStack(spacing:0) {
+                    ForEach(rows) { row in
+                        InventoryRow(row:row,compact:compact)
+                        Divider().padding(.leading,12)
+                    }
+                }
+            }.overlay {
+                if rows.isEmpty {
+                    if !items.isEmpty {
+                        Button("No matches · Reset filters") { query = ModelQuery() }.buttonStyle(.link)
+                    } else {
+                        ContentUnavailableView {
+                            Label(app.section == "Updates" ? "No verified updates" : "No models here",systemImage:"square.stack.3d.up")
+                        } actions: { Button("Browse Hugging Face") { app.section = "Discover" } }
+                    }
                 }
             }
-            Spacer()
-            if app.updates.contains(model) { UpdateButton(model:model) }
-            Menu {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }
-                Button("Mark Used Today") {
-                    if let i = app.state.models.firstIndex(where: { $0.id == model.id }) { app.state.models[i].lastUsed = Date() }
+            if !compact {
+                Divider()
+                Label("Frequency counts distinct days with observed use in the last 30 days.",systemImage:"info.circle")
+                    .font(.caption).foregroundStyle(.secondary).padding(10)
+            }
+        }.background(Color(nsColor:.controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius:12))
+            .overlay(RoundedRectangle(cornerRadius:12).stroke(.secondary.opacity(0.17)))
+            .padding(compact ? 0 : 14)
+    }
+}
+
+struct InventoryRow: View {
+    @EnvironmentObject var app:Coordinator
+    @Environment(\.colorScheme) var scheme
+    let row:ModelEntry
+    let compact:Bool
+    @State private var expanded = false
+    @State private var action = ""
+    var item:LocalItem { row.item }
+    var accent:Color { scheme == .dark ? mintInk : Color(red:0,green:0.42,blue:0.39) }
+    var body:some View {
+        VStack(alignment:.leading,spacing:7) {
+            HStack(spacing:9) {
+                Button { expanded.toggle() } label: {
+                    Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width:12)
+                }.buttonStyle(.plain).accessibilityLabel("Show files for " + item.name)
+                Image(systemName:item.parts.count > 1 ? "square.stack.3d.up.fill" : "cube.fill")
+                    .foregroundStyle(accent).frame(width:30,height:30).background(accent.opacity(0.1),in:RoundedRectangle(cornerRadius:8))
+                VStack(alignment:.leading,spacing:3) {
+                    Text(item.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(subtitle).font(.caption).lineLimit(1).foregroundStyle(accent)
+                }.help(item.path)
+                Spacer(minLength:2)
+                Text(item.bytes.map(sizeLabel) ?? "Unknown size").fontWeight(.semibold).monospacedDigit()
+                if !compact { actions }
+            }
+            HStack(spacing:12) {
+                Label(item.lastUsed.map { "Last used " + $0.formatted(.relative(presentation:.named)) } ?? "Last use unknown",systemImage:"clock")
+                Label(row.frequency.map { "\($0) active " + ($0 == 1 ? "day" : "days") + " / 30" } ?? "Frequency unknown",systemImage:"chart.bar.fill")
+                    .help("Distinct days observed in the past 30 days. File reads and loaded models are estimates.")
+                if row.forgotten { Text("Forgotten").foregroundStyle(.orange) }
+            }.font(.caption).foregroundStyle(.primary.opacity(0.78)).padding(.leading,21)
+            if let model = row.managed {
+                Text(model.status).font(.caption).foregroundStyle(accent).padding(.leading,21)
+            }
+            if expanded {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(item.path).textSelection(.enabled).foregroundStyle(.secondary)
+                    if item.parts.count > 1 {
+                        ForEach(item.parts.sorted(),id:\.self) { part in
+                            Label(URL(fileURLWithPath:part).lastPathComponent,systemImage:"doc").help(part)
+                        }
+                    }
+                }.font(.caption.monospaced()).padding(.leading,21)
+            }
+        }.padding(compact ? 8 : 13)
+            .background(expanded ? accent.opacity(0.045) : .clear)
+            .confirmationDialog("\(action) — \(item.name)?",isPresented:Binding(get:{ !action.isEmpty },set:{ if !$0 { action = "" } }),titleVisibility:.visible) {
+                if let model = row.managed {
+                    Button(action,role:action == "Move to Trash" ? .destructive : nil) { app.manage(model,delete:action == "Move to Trash") }
                 }
+                Button("Cancel",role:.cancel) {}
+            }
+    }
+    var subtitle:String {
+        var fields = [item.provider]
+        if let format = item.format { fields.append(format) }
+        if item.parts.count > 1 { fields.append("\(item.parts.count) files") }
+        if let model = row.managed { fields += [model.release.variant,String(model.release.revision.prefix(8))] }
+        return fields.joined(separator:" · ")
+    }
+    @ViewBuilder var actions:some View {
+        if let model = row.managed, app.updates.contains(model) { UpdateButton(model:model) }
+        Menu {
+            if item.path.hasPrefix("/") {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)]) }
+            } else {
+                Button("Open " + item.provider) {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:item.provider == "Ollama" ? "com.electron.ollama" : "com.lmstudio.app") { NSWorkspace.shared.open(url) }
+                    else { app.message = "Open " + item.provider + " to manage this model." }
+                }
+            }
+            Button("Mark Used Today") {
+                let now = Date()
+                if let model = row.managed, let i = app.state.models.firstIndex(where:{ $0.id == model.id }) {
+                    app.state.models[i].lastUsed = now
+                } else if let i = app.external.firstIndex(where:{ $0.path == item.path }) {
+                    app.external[i].lastUsed = now
+                    app.state.observed[item.path] = now
+                }
+                app.state.recordDay(now,key:row.id)
+                app.save()
+            }
+            if let model = row.managed {
                 Button(model.archived ? "Restore…" : "Archive…") { action = model.archived ? "Restore" : "Archive" }
                 Button("Move to Trash…",role:.destructive) { action = "Move to Trash" }
-            } label: { Image(systemName:"ellipsis.circle") }.fixedSize()
-        }.confirmationDialog("\(action) — \(model.release.repo)?",isPresented:Binding(get:{ !action.isEmpty },set:{ if !$0 { action = "" } }),titleVisibility:.visible) {
-            Button(action,role:action == "Move to Trash" ? .destructive : nil) { app.manage(model,delete:action == "Move to Trash") }
-            Button("Cancel",role:.cancel) {}
-        }
+            }
+        } label: { Image(systemName:"ellipsis.circle") }.fixedSize()
     }
 }
 

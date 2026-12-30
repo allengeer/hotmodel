@@ -15,7 +15,7 @@ struct Setup: View {
     var body: some View {
         HStack(spacing:32) {
             VStack(alignment:.leading,spacing:16) {
-                Image("HotModel").resizable().scaledToFit().frame(width:64,height:64).accessibilityHidden(true)
+                BrandMark().frame(width:64,height:64).accessibilityHidden(true)
                 Text("HotModel").font(.largeTitle.bold())
                 Text("Keep your local models up to date.").font(.title2).foregroundStyle(.secondary)
                 Spacer()
@@ -44,26 +44,10 @@ struct Setup: View {
                     Text("\(sizeLabel(Hardware.free(root))) free  ·  " + (rate.map { "\(Int($0)) MB/s" } ?? "Read speed unknown")).foregroundStyle(.secondary)
                 }
                 if scanning { ProgressView("Looking for installed models…").controlSize(.small) }
-                if let root, !scanning {
+                if root != nil, !scanning {
                     if !existing.isEmpty {
-                        Text("Already installed (\(existing.count))").font(.headline)
-                        ScrollView {
-                            LazyVStack(alignment:.leading,spacing:0) {
-                                ForEach(existing,id:\.path) { item in
-                                    HStack {
-                                        Image(systemName:"shippingbox").foregroundStyle(.teal)
-                                        VStack(alignment:.leading,spacing:3) {
-                                            Text(item.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                                            Text(String(item.path.dropFirst(root.path.count)).trimmingCharacters(in:CharacterSet(charactersIn:"/")))
-                                                .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).font(.caption)
-                                        }
-                                        Spacer()
-                                        Text(item.details).font(.caption).foregroundStyle(.secondary)
-                                    }.padding(8).help(item.path)
-                                    Divider()
-                                }
-                            }
-                        }.frame(minHeight:64,maxHeight:200).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
+                        ModelList(items:existing.map { ModelEntry($0,state:app.state) }, compact:true)
+                            .frame(minHeight:150,maxHeight:245)
                         Text("These files stay in place. You can browse more models after setup.").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Text("No GGUF or Safetensors models found.").foregroundStyle(.secondary)
