@@ -39,7 +39,7 @@ Run the package in Installer. On the startup volume, HotModel opens automaticall
 3. Use Discover to search Hugging Face. Set filters before searching. Expand a repository to see supported downloads. GPU fit estimates weight size plus 35% overhead against a conservative memory budget. They cannot confirm runtime operators or context length.
 4. Check Now refreshes inventory and checks managed releases. Update Now offers a separate copy or replacement. Preferences controls the interval, inactivity window and automatic behavior. Automatic downloads are off by default. Replacement requires separate consent.
 5. Open **Hot Today** to review trending models. Select **Choose download** to inspect formats, sizes and hardware fit, then **Download** to queue a verified installation.
-6. Add the HotModel widget from the macOS widget gallery. Small, medium and large widgets read a local status snapshot. Click the widget to open today’s picks when featured or the library otherwise. Registration and shared access depend on the signing environment.
+6. Add the HotModel widget from the macOS widget gallery. Small, medium and large widgets read a local status snapshot. The widget highlights today’s featured model and its trend or benchmark signal. The large size also shows library versions. Click the widget to open today’s picks when featured or the library otherwise. Registration and shared access depend on the signing environment.
 
 ## Reliability and scope
 
@@ -103,6 +103,12 @@ In Discover, search Hugging Face first. The second field filters the loaded page
 Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
 
 Expand a repository to read an excerpt when available, or open **Model card** for the publisher’s full description. The excerpt comes from the current main branch. Input and output labels describe the published task. Runtime labels are hints. HotModel caches metadata for managed repositories and keeps local filenames private.
+
+### Ask Discover
+
+Choose **Ask Discover** after a search. The dialog uses local phrase rules and keywords across the currently visible results. It never sends your question to a service. Try “Which models can transcribe audio?”, “Coding on Apple silicon” or “Most popular under 8B”. Apple silicon searches favor the MLX tag. Parameter limits use published Safetensors totals and exclude unknown sizes. Matches indicate metadata support only.
+
+Select two or three models and choose **Compare**, or type “Compare” followed by two model names separated by “and”. The table shows tasks, inputs and outputs, platforms, parameter counts, licenses, popularity and your ratings. Select a name to review the download options. If a model is missing, widen the search or load more pages before opening the dialog.
 
 ### How Hot Today works
 

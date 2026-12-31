@@ -56,3 +56,20 @@ extension ProfileTests {
         try png.write(to:FileManager.default.temporaryDirectory.appending(path:"HotModel-profile.png"))
     }
 }
+
+extension ProfileTests {
+    func testAskDiscover() throws {
+        let json = #"[{"id":"org/Atlas-Coder","tags":["mlx"],"downloads":5,"safetensors":{"total":6000000000}},{"id":"org/Orion","pipeline_tag":"image-text-to-text","downloads":90,"safetensors":{"total":9000000000}},{"id":"org/Whisper","pipeline_tag":"automatic-speech-recognition","downloads":100}]"#
+        let models = try JSONDecoder().decode([ModelProfile].self,from:Data(json.utf8))
+        func ids(_ request:String) -> [String] {
+            DiscoveryQuery(request).results(models,state:LibraryState()).map(\.id)
+        }
+        XCTAssertEqual(ids("Which models can transcribe audio?"),["org/Whisper"])
+        XCTAssertEqual(ids("Coding on Apple silicon"),["org/Atlas-Coder"])
+        XCTAssertEqual(ids("Most popular under 8B"),["org/Atlas-Coder"])
+        XCTAssertEqual(ids("What models can describe images?"),["org/Orion"])
+        XCTAssertEqual(ids("Compare Orion and Atlas"),["org/Orion","org/Atlas-Coder"])
+        XCTAssertEqual(ids("Compare models").count,3)
+        XCTAssertTrue(ids("unavailablexyz").isEmpty)
+    }
+}
