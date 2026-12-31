@@ -3,7 +3,8 @@ import SwiftUI
 struct Library: View {
     @EnvironmentObject var app:Coordinator
     var body: some View {
-        NavigationSplitView {
+        // Keep navigation independent of the selected page’s intrinsic width.
+        HStack(spacing:0) {
             List(selection:$app.section) {
                 Label("Library",systemImage:"square.stack.3d.up").tag("Library")
                 Label("Hot Today",systemImage:"flame.fill").tag("Hot Today")
@@ -12,14 +13,16 @@ struct Library: View {
                 Label("Updates",systemImage:"arrow.down.circle").badge(app.updates.count).tag("Updates")
                 Label("Archive",systemImage:"archivebox").tag("Archive")
                 Label("Preferences",systemImage:"gearshape").tag("Preferences")
-            }.navigationSplitViewColumnWidth(175)
+            }.listStyle(.sidebar)
             .safeAreaInset(edge:.bottom) {
                 VStack(alignment:.leading,spacing:6) {
                     Label(sizeLabel(app.available) + " free",systemImage:"externaldrive")
                     Text(app.state.lastCheck.map { "Checked " + $0.formatted(.relative(presentation:.named)) } ?? "Not checked yet")
                 }.font(.caption).foregroundStyle(.secondary).padding()
             }
-        } detail: {
+            .frame(width:175)
+            Divider()
+
             VStack(spacing:0) {
                 if !app.message.isEmpty {
                     HStack {
@@ -34,7 +37,9 @@ struct Library: View {
                 else if app.section == "Preferences" { Preferences() }
                 else { inventory }
                 if !app.state.jobs.isEmpty { Divider(); TransferBar().padding() }
-            }.navigationTitle(app.section)
+            }
+            .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
+            .navigationTitle(app.section)
             .toolbar {
                 if app.checking { ProgressView().controlSize(.small) }
                 Button("Check Now",systemImage:"arrow.clockwise") { app.check() }.disabled(app.checking || !app.online)
@@ -337,6 +342,7 @@ struct Discover: View {
                     VStack(alignment:.leading,spacing:8) {
                         Button { expand(repo) } label: {
                             Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
+                                .lineLimit(1).truncationMode(.middle).help(repo)
                         }.buttonStyle(.plain).disabled(busy)
                         ModelDetails(key:repo,profile:profile(repo),expanded:active == repo)
                             .padding(.leading)
