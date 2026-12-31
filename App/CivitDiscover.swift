@@ -15,6 +15,8 @@ struct DiscoverySources:View {
 
 struct CivitDiscover:View {
     @EnvironmentObject var app:Coordinator
+    @AppStorage("civitGrouping") private var grouping = GroupMode.flat
+    @AppStorage("civitCompact") private var compact = false
     @State private var query = ""
     @State private var type = "LORA"
     @State private var filter = ""
@@ -77,6 +79,7 @@ struct CivitDiscover:View {
                     Image(systemName:"list.bullet").accessibilityLabel("List").tag(false)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:84)
             }
+            HStack { BrowseLayout(mode:$grouping,compact:$compact) }
             let rows = results
             HStack {
                 TextField("Filter loaded models by name, tag, creator or trigger word",text:$filter)
@@ -91,17 +94,21 @@ struct CivitDiscover:View {
             }
             ScrollView {
                 LazyVStack(spacing:10) {
-                    if tiles {
-                        LazyVGrid(columns:[GridItem(.adaptive(minimum:138,maximum:210),spacing:12)],spacing:14) {
-                            ForEach(rows) { item in
-                                ModelTile(item:item,active:$active)
+                    ModelBranches(rows:rows,mode:grouping,key:{ item in
+                        grouping == .creator ? item.creator?.username ?? "Unknown" : item.type
+                    }) { rows in
+                        if tiles {
+                            LazyVGrid(columns:[GridItem(.adaptive(minimum:compact ? 106 : 150,maximum:210),spacing:12)],spacing:14) {
+                                ForEach(rows) { item in
+                                    ModelTile(item:item,active:$active)
+                                }
                             }
-                        }
-                    } else {
-                        ForEach(rows) { item in
-                            CivitRow(item:item,expanded:active == item.id) {
-                                active = active == item.id ? nil : item.id
-                            }.padding(12).background(.background,in:RoundedRectangle(cornerRadius:12))
+                        } else {
+                            ForEach(rows) { item in
+                                CivitRow(item:item,expanded:active == item.id,compact:compact) {
+                                    active = active == item.id ? nil : item.id
+                                }.modelFrame(highlight:active == item.id)
+                            }
                         }
                     }
                     if selected == nil {
@@ -109,7 +116,7 @@ struct CivitDiscover:View {
                     }
                 }.padding(4)
             }.scrollContentBackground(.hidden)
-        }.padding().onAppear { if items.isEmpty { load() } }
+        }.padding().buttonStyle(BrandButton()).tint(.teal).onAppear { if items.isEmpty { load() } }
         .sheet(isPresented:$asking) {
             AskDiscover(models:items.map(\.profile)) { repo in
                 selected = repo
@@ -137,27 +144,39 @@ struct CivitDiscover:View {
     }
 }
 
-private struct CivitRow:View {
+struct CivitRow:View {
     @EnvironmentObject var app:Coordinator
     let item:Civitai.Item
     let expanded:Bool
+    var compact = false
+    var requiredBase:String?
+    var media:String?
+    var versions:[Civitai.Version] { item.modelVersions.filter { requiredBase == nil || $0.baseModel == requiredBase } }
+    var samples:[URL] {
+        if let media { return versions.flatMap { $0.images ?? [] }.filter { $0.type == media }.compactMap(\.thumbnail) }
+        return versions.first?.images?.compactMap(\.thumbnail) ?? []
+    }
     let toggle:()->Void
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             HStack(alignment:.top,spacing:12) {
-                if let sample = item.modelVersions.first?.images?.compactMap(\.thumbnail).first {
-                    SampleImage(url:sample)
+                if let sample = samples.first {
+                    SampleImage(url:sample,side:compact && !expanded ? 50 : 104)
                 }
                 VStack(alignment:.leading,spacing:5) {
                     Button(action:toggle) {
                         Label(item.name,systemImage:expanded ? "chevron.down" : "chevron.right").font(.headline).lineLimit(2)
                     }.buttonStyle(.plain)
                     if let creator = item.creator?.username { Text(creator).font(.caption).foregroundStyle(.secondary) }
-                    ModelDetails(key:item.key,profile:item.profile,expanded:false)
+                    if !compact || expanded { ModelDetails(key:item.key,profile:item.profile,expanded:false) }
+                }
+                Spacer(minLength:0)
+                if !expanded {
+                    Button("Versions",action:toggle).buttonStyle(BrandButton())
                 }
             }
             if expanded {
-                let extra = item.modelVersions.first?.images?.compactMap(\.thumbnail).dropFirst().prefix(4) ?? []
+                let extra = samples.dropFirst().prefix(4)
                 if !extra.isEmpty {
                     ScrollView(.horizontal,showsIndicators:false) {
                         HStack {
@@ -165,7 +184,7 @@ private struct CivitRow:View {
                         }
                     }
                 }
-                ForEach(item.modelVersions) { version in
+                ForEach(versions) { version in
                     Divider()
                     HStack {
                         VStack(alignment:.leading) {
@@ -194,13 +213,14 @@ private struct CivitRow:View {
 
 struct SampleImage:View {
     let url:URL
+    var side:CGFloat = 104
     @State private var zoomed = false
     @State private var scale = 1.0
     var body:some View {
         AsyncImage(url:url) { phase in
             if let image = phase.image {
                 Button { scale = 1; zoomed = true } label: {
-                    image.resizable().scaledToFill().frame(width:104,height:104).clipped()
+                    image.resizable().scaledToFill().frame(width:side,height:side).clipped()
                         .clipShape(RoundedRectangle(cornerRadius:10))
                         .overlay(alignment:.bottomTrailing) {
                             Image(systemName:"plus.magnifyingglass").padding(5).background(.regularMaterial,in:Circle()).padding(5)
@@ -226,7 +246,7 @@ struct SampleImage:View {
                     }.padding().frame(width:680,height:500)
                 }
             } else if phase.error == nil {
-                ProgressView().controlSize(.small).frame(width:104,height:104)
+                ProgressView().controlSize(.small).frame(width:side,height:side)
             }
         }
     }
@@ -256,7 +276,7 @@ private struct ModelTile:View {
                     .overlay(RoundedRectangle(cornerRadius:12).stroke(hovered || active == item.id ? Color.accentColor : .clear,lineWidth:2))
                 Text(item.name).font(.callout.weight(.semibold)).lineLimit(1).padding(.horizontal,3)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { hovered = $0 }
+        }.buttonStyle(.plain).padding(6).background(.teal.opacity(0.08),in:RoundedRectangle(cornerRadius:13)).onHover { hovered = $0 }
         .accessibilityLabel(item.name).accessibilityHint("Show model details and versions")
         .help(item.name)
         .popover(isPresented:Binding(get:{ active == item.id },set:{ if !$0 && active == item.id { active = nil } })) {

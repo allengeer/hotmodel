@@ -67,11 +67,11 @@ struct StackLibrary:View {
                 Menu("Filter",systemImage:"line.3.horizontal.decrease.circle") {
                     Picker("Base",selection:$query.base) {
                         Text("All bases").tag("")
-                        ForEach(Set(stacks.compactMap(\.base)).sorted(),id:\.self) { Text($0) }
+                        ForEach(Set(stacks.compactMap(\.base) + app.external.compactMap { $0.lora?.base_model }).sorted(),id:\.self) { Text($0) }
                     }
                     Picker("Category",selection:$query.category) {
                         Text("All categories").tag("")
-                        ForEach(Set(stacks.map(\.category)).sorted(),id:\.self) { Text($0) }
+                        ForEach(Set(stacks.map(\.category) + app.external.compactMap { $0.lora?.category }).sorted(),id:\.self) { Text($0) }
                     }
                 }.fixedSize()
                 BrowseSort(order:$query.order,reverse:$query.reverse,choices:["Name","Size","Members"])
@@ -96,12 +96,18 @@ struct StackLibrary:View {
                             Text("Local LoRAs").font(.headline)
                             ForEach(local,id:\.path) { item in
                                 HStack {
-                                    ModelArtwork(file:nil,path:item.path)
-                                    Text(item.displayName).lineLimit(2).help(item.path)
+                                    ModelArtwork(file:nil,path:item.path,title:item.displayName)
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text(item.displayName).font(.headline).lineLimit(2).help(item.path)
+                                        if let meta = item.lora {
+                                            Text([meta.base_model,meta.creator,meta.category].compactMap { $0 }.joined(separator:" · "))
+                                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                    }
                                     Spacer()
                                     if let bytes = item.bytes { Text(sizeLabel(bytes)) }
                                     Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)]) }
-                                }.padding(8).background(.background,in:RoundedRectangle(cornerRadius:12))
+                                }.modelFrame()
                             }
                         }
                     }.padding(4)
@@ -125,9 +131,13 @@ struct StackLibrary:View {
         } message: { _ in Text("Downloaded files and queued downloads stay in the library.") }
     }
     var localMatches:[LocalItem] {
-        guard query.base.isEmpty && query.category.isEmpty else { return [] }
+
         let terms = SearchIndex.tokens(query.search)
-        return app.external.filter { $0.format == "LoRA" && SearchIndex([$0.name,$0.path]).matches(terms) }
+        return app.external.filter { item in
+            guard item.format == "LoRA", query.base.isEmpty || item.lora?.base_model == query.base,
+                  query.category.isEmpty || item.lora?.category == query.category else { return false }
+            return SearchIndex([item.displayName,item.name,item.path,item.lora?.creator ?? "",item.lora?.category ?? ""]).matches(terms)
+        }
             .sorted { a,b in
                 let left = query.reverse ? b : a
                 let right = query.reverse ? a : b
@@ -161,7 +171,7 @@ struct StackLibrary:View {
                         if let file = member.civit {
                             Link(destination:file.card) {
                                 VStack(alignment:.leading,spacing:7) {
-                                    ModelArtwork(file:file,side:128)
+                                    ModelArtwork(file:file,side:128,title:member.displayName)
                                     Text(member.displayName).font(.callout.bold()).lineLimit(1)
                                 }
                             }.buttonStyle(.plain).help(member.displayName)

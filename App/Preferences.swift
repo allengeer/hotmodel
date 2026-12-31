@@ -3,6 +3,8 @@ import ServiceManagement
 
 struct Preferences: View {
     @EnvironmentObject var app: Coordinator
+    @AppStorage("lookupLoRAArtwork") private var lookup = true
+    @AppStorage("modelSummaries") private var summaries = true
     @State private var token = ""
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var confirm = false
@@ -23,6 +25,12 @@ struct Preferences: View {
                         Button("Enable Replacement",role:.destructive) { app.state.replace = true }
                     }
             }
+            Section("Library") {
+                Toggle("Look up artwork for local LoRAs with Civitai IDs",isOn:$lookup)
+                Text("Sends the version number to Civitai when no adjacent preview exists. Samples may include mature content.").font(.caption)
+                Toggle("Generate descriptions with on-device Apple Intelligence",isOn:$summaries)
+                Text("Uses model metadata when Apple Intelligence is unavailable.").font(.caption)
+            }
             Section("Discovery") { ModelFilters() }
             Section("Storage") {
                 Stepper("Flag models after \(app.state.days) days without recorded use",value:$app.state.days,in:1...3650)
@@ -42,7 +50,7 @@ struct Preferences: View {
                     Button("Remove Token") { save("") }
                 }
             }
-        }.formStyle(.grouped)
+        }.formStyle(.grouped).buttonStyle(BrandButton()).tint(.teal)
     }
     func save(_ value:String) {
         do { try Credentials.save(value); token = ""; app.message = value.isEmpty ? "Token removed." : "Token saved." }

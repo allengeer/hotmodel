@@ -15,6 +15,7 @@ import WidgetKit
     @Published var hasCivitKey = false
     @Published var keyBusy = false
     @Published var keyNote = ""
+    @Published var hotCategory = HotCategory.text
     @Published var section = "Library"
     @Published var paused = false
     private var store: Store?
@@ -59,8 +60,12 @@ import WidgetKit
         }
         wake = NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didWakeNotification,
             object:nil,queue:.main) { [weak self] _ in Task { @MainActor in self?.tick() } }
-        tick()
-        if !checking { Task { await scan() } }
+        // Let the window appear before probing removable storage and starting downloads.
+        Task { @MainActor in
+            await Task.yield()
+            tick()
+            if !checking { await scan() }
+        }
     }
     @Published var loadingHot = false
     @Published var hotError = ""
@@ -107,12 +112,15 @@ import WidgetKit
     }
     func save() {
         do { try store?.save(state) } catch { fatal = error.localizedDescription; return }
+        guard started else { return }
         let snapshot = Snapshot(refreshed:state.lastCheck,entries:state.models.filter { !$0.archived }.map {
-            .init(name:$0.release.repo,version:String($0.release.revision.prefix(8)),status:$0.status)
-        } + external.map { .init(name:$0.name,version:$0.provider,status:"External") },
+            .init(name:$0.release.displayName,version:$0.release.civit == nil ? String($0.release.revision.prefix(8)) : $0.release.variant,status:$0.status)
+        } + external.map { .init(name:$0.displayName,version:$0.provider,status:"External") },
             pick:today.first?.repo, pickDate:state.hotFeed?.date, pickReason:today.first?.widgetText ?? today.first?.reason,
-            compactReason:today.first?.compactText)
-        if (try? snapshot.write()) != nil { WidgetCenter.shared.reloadAllTimelines() }
+            compactReason:today.first?.compactText,pickType:today.first?.profile?.task,likes:today.first?.profile?.likes)
+        do {
+            if try snapshot.write() { WidgetCenter.shared.reloadTimelines(ofKind:"HotModelWidget") }
+        } catch { message = "Could not refresh the widget. " + error.localizedDescription }
     }
     func configure(root: URL, rate: Double?, login: Bool) {
         state.root = root

@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>codes.lonestar.hotmodel</string>
-    <key>CFBundleURLSchemes</key><array><string>hotmodel</string></array>
+    <key>CFBundleURLSchemes</key><array><string>$(HOTMODEL_SCHEME)</string></array>
   </dict></array>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
@@ -14,6 +14,7 @@
   <key>CFBundlePackageType</key><string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+  <key>HotModelScheme</key><string>$(HOTMODEL_SCHEME)</string>
   <key>SharedGroup</key><string>$(HOTMODEL_GROUP)</string>
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>

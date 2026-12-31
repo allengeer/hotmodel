@@ -6,6 +6,7 @@ struct ModelDetails: View {
     let profile:ModelProfile?
     let expanded:Bool
     var local = false
+    var hot = false
     @State private var excerpt:String?
     private var stars:Int { app.state.rating(key) }
 
@@ -46,7 +47,7 @@ struct ModelDetails: View {
                     Label(downloads.formatted(.number.notation(.compactName)),systemImage:"arrow.down.circle")
                         .help(profile.civitID == nil ? "\(downloads.formatted()) Hub downloads in the last 30 days" : "\(downloads.formatted()) Civitai downloads")
                 }
-                if let likes = profile.likes {
+                if !hot, let likes = profile.likes {
                     Label(likes.formatted(.number.notation(.compactName)),systemImage:"heart")
                         .help(profile.civitID == nil ? "\(likes.formatted()) Hugging Face likes" : "\(likes.formatted()) Civitai thumbs up")
                 }

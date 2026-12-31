@@ -6,12 +6,16 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     ARCHS: arm64
-    MARKETING_VERSION: "1.8.0"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "1.9.0"
+    CURRENT_PROJECT_VERSION: "15"
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
     HOTMODEL_GROUP: LOCALDEV00.codes.lonestar.hotmodel
+    HOTMODEL_SCHEME: hotmodel
+  configs:
+    Debug:
+      HOTMODEL_SCHEME: hotmodel-debug
 targets:
   HotModel:
     type: application
@@ -22,6 +26,9 @@ targets:
       - path: Brand/HotModel.png
         buildPhase: resources
     settings:
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel.debug
       base:
         PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel
         INFOPLIST_FILE: App/Info.plist
@@ -35,10 +42,13 @@ targets:
     platform: macOS
     sources:
       - Widget
-      - path: Brand/HotModel.png
+      - path: App/AppIcon.icns
         buildPhase: resources
       - path: Core/Snapshot.swift
     settings:
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel.debug.widget
       base:
         PRODUCT_BUNDLE_IDENTIFIER: codes.lonestar.hotmodel.widget
         INFOPLIST_FILE: Widget/Info.plist

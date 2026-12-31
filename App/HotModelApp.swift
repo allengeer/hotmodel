@@ -7,7 +7,7 @@ import SwiftUI
             MenuPanel().environmentObject(delegate.coordinator)
         } label: {
             Image(nsImage:StatusIcon.mark).renderingMode(.template).accessibilityLabel("HotModel")
-        }.menuBarExtraStyle(.window)
+        }.menuBarExtraStyle(.menu)
     }
 }
 
@@ -23,15 +23,25 @@ import SwiftUI
 
 @MainActor final class HotModelDelegate: NSObject, NSApplicationDelegate {
     let coordinator = Coordinator()
-    var window: NSWindow?
+    private var openedURL = false
     func applicationDidFinishLaunching(_ notification:Notification) {
         guard NSClassFromString("XCTestCase") == nil else { return }
         coordinator.start()
-        if coordinator.state.root == nil || !coordinator.fatal.isEmpty { coordinator.show() }
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let login = event?.eventID == kAEOpenApplication &&
+            (event?.paramDescriptor(forKeyword:keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem ||
+             event?.paramDescriptor(forKeyword:keyAELaunchedAsLogInItem) != nil)
+        if !openedURL && (!login || coordinator.state.root == nil || !coordinator.fatal.isEmpty) {
+            coordinator.show()
+        }
     }
     func application(_ application:NSApplication, open urls:[URL]) {
-        guard let url = urls.first, url.scheme == "hotmodel" else { return }
-        coordinator.show(url.host == "today" ? "Hot Today" : "Library")
+        guard let url = urls.first, url.scheme == Snapshot.scheme else { return }
+        openedURL = true
+        if let category = HotCategory.allCases.first(where:{ $0.route == url.host }) {
+            coordinator.hotCategory = category
+            coordinator.show("Hot Today")
+        } else { coordinator.show() }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool {
         coordinator.show()
@@ -44,6 +54,7 @@ extension Coordinator {
         section = tab
         NSApp.activate(ignoringOtherApps:true)
         if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "HotModelLibrary" }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -53,6 +64,10 @@ extension Coordinator {
         window.title = "HotModel"
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView:RootView().environmentObject(self))
+        window.setContentSize(NSSize(width:1020,height:720))
+        if let screen = NSScreen.main {
+            window.setFrame(window.constrainFrameRect(window.frame,to:screen),display:false)
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
     }

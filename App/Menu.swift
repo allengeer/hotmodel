@@ -3,52 +3,52 @@ import SwiftUI
 struct MenuPanel: View {
     @EnvironmentObject var app:Coordinator
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
-            HStack {
-                Label("HotModel",systemImage:"flame.fill").font(.headline)
-                Spacer()
-                Button { app.show("Preferences") } label: { Image(systemName:"gearshape") }.buttonStyle(.plain)
-            }
-            if app.state.root != nil {
-                Text(app.checking ? "Checking for updates…" : app.state.lastCheck.map { "Checked " + $0.formatted(.relative(presentation:.named)) } ?? "No successful check yet").foregroundStyle(.secondary)
-                Divider()
-                if app.updates.isEmpty {
-                    Text("No verified updates available").foregroundStyle(.secondary)
-                    Button { app.show("Hot Today") } label: {
-                        Label("Hot Today",systemImage:"flame.fill").foregroundStyle(.orange).font(.headline)
-                    }.buttonStyle(.plain)
-                    ForEach(app.today.prefix(3),id:\.repo) { pick in
-                        Button { app.show("Hot Today") } label: {
-                            Text(pick.repo).lineLimit(1).truncationMode(.middle)
-                        }.buttonStyle(.link)
-                    }
-                    if app.loadingHot { Text("Finding trending models…") }
-                    if !app.hotError.isEmpty { Text(app.hotError).font(.caption).lineLimit(2) }
-                } else {
-                    ScrollView {
-                        ForEach(app.updates) { model in
-                            HStack {
-                                Text(model.release.repo).lineLimit(1)
-                                Spacer()
-                                UpdateButton(model:model)
-                            }
-                        }
-                    }.frame(height:min(180,CGFloat(app.updates.count)*32))
-                }
-                TransferBar()
-                Text("\(sizeLabel(app.available)) available").foregroundStyle(.secondary)
-                Button("Check Now") { app.check() }.disabled(app.checking || !app.online)
-            }
-            if !app.message.isEmpty { Text(app.message).foregroundStyle(.orange).lineLimit(3) }
+        Button("Open HotModel") { app.show() }.keyboardShortcut("o")
+        if app.state.root != nil {
+            Button("Discover…") { app.show("Discover") }
+            Button("LoRA Stacks…") { app.show("LoRA Stacks") }
             Divider()
-            ApplicationUpdateControls(updater:app.updater)
-            Button("About HotModel") { AboutHotModel.show() }
-            HStack {
-                Button("Open HotModel") { app.show() }
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+            Menu("Hot Today") {
+                ForEach(HotCategory.allCases,id:\.self) { category in
+                    Button(category.rawValue) { app.hotCategory = category; app.show("Hot Today") }
+                }
             }
-        }.padding(16).frame(width:350)
+            ForEach(app.today.prefix(3),id:\.repo) { pick in
+                let type = pick.profile?.pipeline_tag ?? "Text"
+                let likes = pick.profile?.likes.map { "   ♥ " + $0.formatted(.number.notation(.compactName)) } ?? ""
+                Button("\(pick.repo) · \(type)\(likes)") { app.hotCategory = .text; app.show("Hot Today") }
+            }
+            Divider()
+            Button("Model Updates (\(app.updates.count))") { app.show("Updates") }
+            Button(app.checking ? "Checking…" : "Check Models Now") { app.check() }.disabled(app.checking || !app.online)
+            Button("Downloads (\(app.state.jobs.count))") { app.show("Downloads") }
+            if let job = app.state.jobs.first {
+                if app.progress != nil { Button("Pause Download") { app.pause() } }
+                else {
+                    Button("Resume Download") { app.runQueue() }
+                    Button("Remove from Queue") { app.removeJob(job.id) }
+                }
+            }
+            Text("\(sizeLabel(app.available)) available")
+        }
+        Divider()
+        Button("Settings…") { app.show("Preferences") }.keyboardShortcut(",")
+        UpdateMenu(updater:app.updater) { app.show("Preferences") }
+        Button("About HotModel") { AboutHotModel.show() }
+        Divider()
+        Button("Quit HotModel") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+private struct UpdateMenu:View {
+    @ObservedObject var updater:AppUpdater
+    let show:()->Void
+    var body:some View {
+        if let release = updater.available {
+            Button("Update HotModel to " + release.tag_name + "…",action:show)
+        } else {
+            Button("Check for App Updates…") { show(); updater.check(manual:true) }.disabled(updater.busy)
+        }
     }
 }
 
@@ -74,7 +74,7 @@ struct TransferBar: View {
         if let job = app.state.jobs.first {
             VStack(alignment:.leading) {
                 HStack {
-                    Text(job.release.repo).lineLimit(1)
+                    Text(job.release.displayName).lineLimit(1)
                     Spacer()
                     if app.progress != nil {
                         Button("Pause") { app.pause() }
@@ -86,8 +86,8 @@ struct TransferBar: View {
                 ProgressView(value:app.progress ?? 0)
                 Button("View queue · \(app.state.jobs.count) downloads · \(sizeLabel(job.release.bytes)) current transfer") {
                     app.show("Downloads")
-                }.buttonStyle(.link).font(.caption)
-            }
+                }.buttonStyle(.plain).font(.caption).foregroundStyle(.teal)
+            }.buttonStyle(BrandButton()).tint(.teal)
         }
     }
 }
@@ -98,11 +98,13 @@ struct ApplicationUpdateControls: View {
     @State private var confirm = false
     var body: some View {
         VStack(alignment:.leading,spacing:6) {
-            if let release = updater.available {
+            if updater.usesHomebrew && updater.available != nil {
+                Text("brew update && brew upgrade --cask allengeer/brews/hotmodel").textSelection(.enabled)
+            } else if let release = updater.available {
                 Button("Update HotModel to " + release.tag_name + "…") { confirm = true }
                     .disabled(updater.busy || app.progress != nil)
-                    .confirmationDialog("Quit HotModel and open the verified installer?",isPresented:$confirm,titleVisibility:.visible) {
-                        Button("Download and Install") { updater.install(app) }
+                    .confirmationDialog("Download the verified update and restart HotModel?",isPresented:$confirm,titleVisibility:.visible) {
+                        Button("Update and Restart") { updater.install(app) }
                         Button("Cancel",role:.cancel) {}
                     }
                 if app.progress != nil { Text("Pause model downloads to update HotModel.").font(.caption) }

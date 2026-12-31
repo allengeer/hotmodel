@@ -68,8 +68,18 @@ struct GitHubRelease: Decodable, Sendable {
         }
     }
 
+    var usesHomebrew:Bool {
+        ["/opt/homebrew","/usr/local"].contains { FileManager.default.fileExists(atPath:$0 + "/Caskroom/hotmodel/.metadata") }
+    }
+
     func install(_ app:Coordinator) {
-        guard !busy, let release = available else { return }
+        guard !busy, let release = available, !usesHomebrew else { return }
+        let target = Bundle.main.bundleURL
+        guard target.lastPathComponent == "HotModel.app",
+              FileManager.default.isWritableFile(atPath:target.deletingLastPathComponent().path) else {
+            status = "The app folder is read-only. Move HotModel to a writable Applications folder."
+            return
+        }
         busy = true
         status = "Verifying installer…"
         Task {
@@ -77,8 +87,36 @@ struct GitHubRelease: Decodable, Sendable {
             do {
                 guard let asset = try release.update(current:current) else { return }
                 let file = try await Self.fetch(asset)
-                guard app.progress == nil else { throw TransferError("Pause model downloads before updating.") }
-                guard NSWorkspace.shared.open(file) else { throw TransferError("Could not open Installer.") }
+                var retainOriginal = false
+                defer {
+                    if !retainOriginal { try? FileManager.default.removeItem(at:file.deletingLastPathComponent()) }
+                }
+                status = "Checking the new app…"
+                let extracted = try await Task.detached {
+                    try Self.extract(file,tag:release.tag_name)
+                }.value
+                guard app.progress == nil, !app.checking else { throw TransferError("Pause downloads and let model checks finish before updating.") }
+                app.save()
+                guard app.fatal.isEmpty else { throw TransferError(app.fatal) }
+                let staged = try Self.stage(extracted,beside:target)
+                defer {
+                    if !retainOriginal { try? FileManager.default.removeItem(at:staged) }
+                }
+                try Self.swap(staged,target)
+                retainOriginal = true
+                do {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    _ = try await NSWorkspace.shared.openApplication(at:target,configuration:config)
+                } catch {
+                    do { try Self.swap(staged,target) }
+                    catch { throw TransferError("Restart failed. The previous app is at " + staged.path) }
+                    retainOriginal = false
+                    throw error
+                }
+                retainOriginal = false
+                try? FileManager.default.removeItem(at:staged)
+                try? FileManager.default.removeItem(at:file.deletingLastPathComponent())
                 NSApp.terminate(nil)
             } catch { status = error.localizedDescription }
         }
@@ -116,6 +154,44 @@ struct GitHubRelease: Decodable, Sendable {
               lines.contains("Status: signed by a developer certificate issued by Apple for distribution"),
               lines.contains("1. Developer ID Installer: Lone Star Observatories LLC (Z4XV8FPRJF)") else {
             throw TransferError("The installer could not be verified as signed by Lone Star Observatories.")
+        }
+    }
+}
+
+extension AppUpdater {
+    nonisolated static func extract(_ package:URL,tag:String) throws -> URL {
+        let directory = package.deletingLastPathComponent().appendingPathComponent("expanded")
+        let bundle = directory.appendingPathComponent("component.pkg/Payload/HotModel.app")
+        func run(_ executable:String,_ arguments:[String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath:executable)
+            process.arguments = arguments
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw TransferError("Could not verify the update with " + executable + ".") }
+        }
+        try run("/usr/sbin/pkgutil",["--expand-full",package.path,directory.path])
+        try run("/usr/bin/codesign",["--verify","--deep","--strict","-R=anchor apple generic and identifier \"codes.lonestar.hotmodel\" and certificate leaf[subject.OU] = \"Z4XV8FPRJF\"",bundle.path])
+        try run("/usr/sbin/spctl",["--assess","--type","execute",bundle.path])
+        guard let info = Bundle(url:bundle)?.infoDictionary,
+              let version = info["CFBundleShortVersionString"] as? String, "v" + version == tag else {
+            throw TransferError("The downloaded app does not match the release.")
+        }
+        return bundle
+    }
+
+    // Installer-owned directories cannot always be moved across parents by an admin.
+    // Exchange siblings so the original stays in its parent until the restart succeeds.
+    nonisolated static func stage(_ extracted:URL,beside target:URL) throws -> URL {
+        let sibling = target.deletingLastPathComponent().appendingPathComponent(".HotModel-" + UUID().uuidString)
+        try FileManager.default.moveItem(at:extracted,to:sibling)
+        return sibling
+    }
+
+    // Atomic exchange leaves the original bundle available for rollback until launch succeeds.
+    nonisolated static func swap(_ staged:URL,_ target:URL) throws {
+        guard renamex_np(staged.path,target.path,UInt32(RENAME_SWAP)) == 0 else {
+            throw TransferError("Could not exchange app bundles. " + String(cString:strerror(errno)))
         }
     }
 }

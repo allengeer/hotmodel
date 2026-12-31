@@ -35,7 +35,9 @@ enum Inventory {
             }
         }
         if let root {
-            for file in files(at: root, provider: "Local") {
+            let catalog = LocalLoRA.catalog(root)
+            for var file in files(at: root, provider: "Local") {
+                if file.format == "LoRA" { file.lora = catalog[file.path] }
                 if items.insert(file.path).inserted { result.append(file) }
             }
         }
@@ -104,5 +106,40 @@ enum Inventory {
                                      format:pipeline == nil ? format : "Pipeline", bytes:total)
         }
         return indexed.values.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+}
+
+struct LocalLoRA:Decodable,Hashable,Sendable {
+    let name:String
+    let version_id:Int
+    let model_id:Int
+    let base_model:String
+    let relative_path:String
+    let creator:String?
+    let triggers:[String]?
+    struct Stats:Decodable,Hashable {
+        let downloadCount:Int?
+        let thumbsUpCount:Int?
+    }
+    let stats:Stats?
+    var category:String?
+
+    static func catalog(_ root:URL) -> [String:LocalLoRA] {
+        struct Group:Decodable { let category:String; let candidates:[LocalLoRA] }
+        let folder = root.appending(path:"loras/catalog")
+        let files = (try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)) ?? []
+        var entries = [String:LocalLoRA]()
+        for url in files.sorted(by:{ $0.path < $1.path }) where url.pathExtension == "json" {
+            guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize, size < 8_000_000,
+                  let data = try? Data(contentsOf:url),let group = try? JSONDecoder().decode(Group.self,from:data) else { continue }
+            for var model in group.candidates {
+                let file = root.appending(path:"loras").appendingPathComponent(model.relative_path)
+                guard let ref = CivitReference(file.lastPathComponent), ref.model == model.model_id,
+                      ref.version == model.version_id else { continue }
+                model.category = group.category.capitalized
+                entries[file.path] = model
+            }
+        }
+        return entries
     }
 }

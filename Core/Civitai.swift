@@ -208,7 +208,9 @@ extension Release {
 extension LocalItem {
     var displayName:String {
         guard format == "LoRA", name.lowercased().hasSuffix(".safetensors") else { return name }
-        return String(name.dropLast(".safetensors".count))
+        if let lora { return lora.name }
+        let stem = String(name.dropLast(".safetensors".count))
+        return CivitReference(stem)?.title ?? stem
     }
 }
 
@@ -239,4 +241,19 @@ struct StackQuery {
 
 extension LoRAStack {
     var totalBytes:Int64 { members.reduce(0) { $0 + $1.bytes } }
+}
+
+struct CivitReference:Equatable,Sendable {
+    let model:Int
+    let version:Int
+    let title:String
+
+    init?(_ filename:String) {
+        let fields = filename.split(separator:"-",maxSplits:2,omittingEmptySubsequences:false)
+        guard fields.count == 3, let model = Int(fields[0]), let version = Int(fields[1]),
+              model > 0, version > 0, !fields[2].isEmpty else { return nil }
+        self.model = model
+        self.version = version
+        title = String(fields[2])
+    }
 }

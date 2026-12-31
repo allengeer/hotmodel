@@ -47,7 +47,7 @@ Run the package in Installer. On the startup volume, HotModel opens automaticall
 - Downloads pin a commit, check free space, resume after interruptions and verify persisted bytes against upstream SHA-256 or Git blob IDs. These checks establish integrity relative to the provider, not publisher trust. Never execute untrusted model code.
 - Keep the selected volume mounted. Partial transfers live under `.hotmodel-partials`. Removing a queued job can leave partial bytes there. Archive moves a managed directory to `.hotmodel-archive` on the same volume. It does not reclaim space. Moving a model to Trash requires confirmation.
 - Last use comes from available Spotlight metadata, file access observations or Mark Used Today. Reads by other tools can affect estimates. Unknown use never triggers a forgotten warning.
-- Inventory and settings stay on the Mac. Hugging Face receives Hub searches and managed Hub model requests. Choosing Civitai sends searches and download requests to Civitai. Displaying saved Civitai LoRAs in Library, comparison or stacks can also request version metadata and sample thumbnails from Civitai and its CDN. Local-only LoRAs use adjacent images without online lookup. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
+- Inventory and settings stay on the Mac. Hugging Face receives Hub searches and managed Hub model requests. Choosing Civitai sends searches and download requests to Civitai. Displaying saved Civitai LoRAs in Library, comparison or stacks can also request version metadata and sample thumbnails from Civitai and its CDN. Local LoRAs use adjacent images first. Files named like `22800-2633358-name.safetensors` can request artwork by version number. HotModel checks both IDs before displaying the image. Disable this lookup in Preferences → Library. On macOS 26 or later with Apple Intelligence available, descriptions use the on-device model. Otherwise the library shows metadata. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
 
 ## Build
 
@@ -78,7 +78,7 @@ Search the library with words in any order. The index includes names, paths, com
 
 [Latest signed installer](https://github.com/allengeer/hotmodel/releases/latest/download/HotModel.pkg) · [Release history](https://github.com/allengeer/hotmodel/releases)
 
-HotModel checks GitHub for stable app updates at launch and daily while running. Choose **Check for App Updates** from the menu bar or Preferences to check manually. This is separate from model updates. Pause active model transfers before updating. After confirmation, HotModel checks the GitHub SHA-256 digest and LSO Developer ID Installer signature, opens macOS Installer and quits. Complete the installer to restart the app. If installation is cancelled, reopen the existing copy.
+HotModel checks GitHub for stable app updates at launch and daily while running. Choose **Check for App Updates** from the menu bar or Preferences to check manually. This is separate from model updates. Pause active model transfers before updating. After confirmation, HotModel checks the GitHub SHA-256 digest and LSO Developer ID Installer signature, extracts the app and verifies its identity, version and Gatekeeper assessment. Direct installs in a writable Applications folder on the startup volume exchange the app bundles and restart. Homebrew users should upgrade through Homebrew.
 
 GitHub Actions runs XCTest and creates a development package on pull requests and pushes to main. CI artifacts are unsigned and never distributed as app updates. To publish a new version, update MARKETING_VERSION and CURRENT_PROJECT_VERSION, push the matching version tag, then run the following from the tagged checkout with the signing variables set and NOTARY_PROFILE naming your Apple notarytool Keychain profile. Stop on any error or if Apple does not return Accepted.
 
@@ -100,7 +100,7 @@ Always calculate the checksum after stapling. Publication requires a valid stapl
 
 Discover lists standalone SafeTensors checkpoints at a repository’s root by filename alongside component folders. Choose the checkpoint for a single-file download. A local pipeline groups its component folders while root checkpoints remain separate. Complete numbered shard sets stay together.
 
-In Discover, search Hugging Face first. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Scroll towards the end to fetch the next page automatically. If a local filter leaves too few results to scroll, clear it to keep browsing. Hot Today supports the same local filter. Sort loaded results by name, downloads, likes, trend score or personal rating. Use the arrow to reverse the order.
+In Discover, choose **Compact** or **Expanded**. Use **Group by** to collapse and expand branches by creator or model type on either source. For Hugging Face, enter a search in the first field. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Scroll towards the end to fetch the next page automatically. If a local filter leaves too few results to scroll, clear it to keep browsing. Hot Today supports the same local filter. Sort loaded results by name, downloads, likes, trend score or personal rating. Use the arrow to reverse the order.
 
 Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
 
@@ -134,7 +134,15 @@ Choose **Compare all** or select models and choose **Compare**. Enter a purpose 
 
 Choose **View** to see download options or **Reset** to restore the full context. Load more pages in Discover to expand the pool.
 
+### Downloads
+
+Use the up and down arrows to reorder waiting transfers. Pause the queue and wait for the transfer to stop before moving the first item. Changes are saved immediately.
+
 ### How Hot Today works
+
+**Images** and **Video** request weekly popular Civitai models with matching sample images or video stills. **For your models** requests popular LoRAs by selected base and hides known installed and queued models. Base labels come from managed Civitai models and matching entries in `loras/catalog/*.json`. Civitai receives the selected base, and results may include mature content. Check the version and workflow before downloading. Local preview images are cached under the user’s Caches folder. The large featured widget links to each category.
+
+**Text** highlights trending Hugging Face models.
 
 When no app or model update is pending, HotModel checks Hugging Face once per local day. **Refresh** requests a fresh list. The public request sends no token or library inventory. The app considers GGUF and Safetensors repositories among the 100 trending text-generation models. It hides managed and queued repositories and shows up to 12 picks. A new repository is at most 30 days old.
 

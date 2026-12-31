@@ -32,7 +32,7 @@ struct Library: View {
                         Button("Dismiss") { app.message = "" }
                     }.padding().background(.orange.opacity(0.1))
                 }
-                if app.section == "Hot Today" { Discover(hot:true) }
+                if app.section == "Hot Today" { HotBrowser() }
                 else if app.section == "Discover" { DiscoverySources() }
                 else if app.section == "LoRA Stacks" { StackLibrary() }
                 else if app.section == "Downloads" { DownloadQueue() }
@@ -44,21 +44,35 @@ struct Library: View {
             .navigationTitle(app.section)
             .toolbar {
                 if app.checking { ProgressView().controlSize(.small) }
-                Button("Check Now",systemImage:"arrow.clockwise") { app.check() }.disabled(app.checking || !app.online)
+                Button("Check Now",systemImage:"arrow.clockwise") { app.check() }.buttonStyle(BrandButton()).disabled(app.checking || !app.online)
             }
         }.task(id:app.state.models.map { $0.release.repo }) {
             await app.indexManaged(app.state.models.filter { $0.release.civit == nil }.map { $0.release.repo })
         }.onChange(of:app.state) { _,_ in app.save() }
     }
     var inventory: some View {
-        let items = app.section == "Updates" ? app.updates : app.state.models.filter { $0.archived == (app.section == "Archive") }
-        let external = app.section == "Library" ? app.external : []
+        InventoryContent(section:app.section,state:app.state,external:app.external,parts:app.modelParts)
+            .equatable().id(app.section)
+    }
+}
+
+// Transfer progress changes frequently. Rebuild search indexes only when library inputs change.
+private struct InventoryContent:View,Equatable {
+    let section:String
+    let state:LibraryState
+    let external:[LocalItem]
+    let parts:[UUID:[String]]
+    var body:some View {
+        let items = state.models.filter { model in
+            section == "Updates" ? !model.archived && model.update != nil && model.note == nil : model.archived == (section == "Archive")
+        }
         let owned = items.map { model in
             ModelEntry(LocalItem(name:model.release.repo,path:model.folder.path,provider:model.release.civit == nil ? "HotModel" : "Civitai",
-                                 lastUsed:model.lastUsed,parts:app.modelParts[model.id] ?? [],
-                                 format:model.release.format,bytes:model.release.bytes),state:app.state,managed:model)
+                                 lastUsed:model.lastUsed,parts:parts[model.id] ?? [],
+                                 format:model.release.format,bytes:model.release.bytes),state:state,managed:model)
         }
-        return ModelList(items:owned + external.map { ModelEntry($0,state:app.state) }).id(app.section)
+        let local = section == "Library" ? external.map { ModelEntry($0,state:state) } : []
+        ModelList(items:owned + local)
     }
 }
 
@@ -107,14 +121,15 @@ struct ModelList: View {
                         ForEach(Set(items.map { $0.item.provider }).sorted(),id:\.self) { Text($0).tag($0) }
                     }
                     let files = items.compactMap { $0.managed?.release.civit }
-                    if !files.isEmpty {
+                    let locals = items.compactMap { $0.item.lora }
+                    if !files.isEmpty || !locals.isEmpty {
                         Picker("Base",selection:$query.base) {
                             Text("All bases").tag("")
-                            ForEach(Set(files.map(\.base)).filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0) }
+                            ForEach(Set(files.map(\.base) + locals.map(\.base_model)).filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0) }
                         }
                         Picker("Category",selection:$query.category) {
                             Text("All categories").tag("")
-                            ForEach(Set(files.map(\.category)).sorted(),id:\.self) { Text($0) }
+                            ForEach(Set(files.map(\.category) + locals.compactMap(\.category)).sorted(),id:\.self) { Text($0) }
                         }
                     }
                     Picker("Activity",selection:$query.usage) {
@@ -126,9 +141,15 @@ struct ModelList: View {
                 } label: {
                     Label("Filter",systemImage:[query.source,query.format,query.usage,query.base,query.category].allSatisfy(\.isEmpty) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 }.fixedSize()
-                Picker("Sort by",selection:$query.order) {
-                    ForEach(["Name","Size","Last use","Frequency","Rating","Downloads","Likes"],id:\.self) { Text($0).tag($0) }
-                }.labelsHidden().frame(width:103)
+                Menu {
+                    Picker("Sort by",selection:$query.order) {
+                        ForEach(["Name","Size","Last use","Frequency","Rating","Downloads","Likes"],id:\.self) { Text($0).tag($0) }
+                    }.pickerStyle(.inline)
+                } label: {
+                    Label(query.order,systemImage:"arrow.up.arrow.down")
+                }.menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+                    .foregroundStyle(sea).padding(.horizontal,9).frame(height:29)
+                    .background(Color.yellow.opacity(0.85),in:RoundedRectangle(cornerRadius:8)).help("Sort models")
                 Button { query.reverse.toggle() } label: {
                     Image(systemName:(query.order == "Name") != query.reverse ? "arrow.up" : "arrow.down")
                 }.help("Reverse sort order")
@@ -152,7 +173,7 @@ struct ModelList: View {
             }
             Divider()
             ScrollView {
-                LazyVStack(spacing:0) {
+                LazyVStack(spacing:compact ? 0 : 8) {
                     ForEach(rows) { row in
                         HStack(spacing:0) {
                             if !compact {
@@ -165,9 +186,10 @@ struct ModelList: View {
                             }
                             InventoryRow(row:row,compact:compact)
                         }
-                        Divider().padding(.leading,12)
+                        .background((selected.contains(row.id) ? Color.yellow.opacity(0.15) : Color.teal.opacity(0.055)),in:RoundedRectangle(cornerRadius:12))
+                        .overlay(RoundedRectangle(cornerRadius:12).stroke(selected.contains(row.id) ? Color.yellow : Color.teal.opacity(0.17)))
                     }
-                }
+                }.padding(compact ? 0 : 9)
             }.overlay {
                 if rows.isEmpty {
                     if !items.isEmpty {
@@ -210,31 +232,36 @@ struct InventoryRow: View {
                 Button { expanded.toggle() } label: {
                     Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width:12)
                 }.buttonStyle(.plain).accessibilityLabel("Show files for " + row.displayName)
-                if item.format == "LoRA" {
-                    ModelArtwork(file:row.managed?.release.civit,path:item.parts.first ?? item.path)
-                } else {
-                    Image(systemName:item.parts.count > 1 ? "square.stack.3d.up.fill" : "cube.fill")
-                    .foregroundStyle(accent).frame(width:30,height:30).background(accent.opacity(0.1),in:RoundedRectangle(cornerRadius:8))
-                }
+                ModelArtwork(file:row.managed?.release.civit,path:item.parts.first ?? item.path,
+                             side:compact ? 36 : 68,title:row.displayName,format:item.format ?? "Model")
                 VStack(alignment:.leading,spacing:3) {
                     Text(row.displayName).font(.headline).lineLimit(1).truncationMode(.middle)
                     Text(subtitle).font(.caption).lineLimit(1).foregroundStyle(accent)
+                    if !compact { ModelDescription(row:row) }
                 }.help(item.path)
                 Spacer(minLength:2)
-                Text(item.bytes.map(sizeLabel) ?? "Unknown size").fontWeight(.semibold).monospacedDigit()
-                if !compact { actions }
+                Text(item.bytes.map(sizeLabel) ?? "Unknown size").fontWeight(.semibold).monospacedDigit().fixedSize()
+                if !compact { actions.buttonStyle(BrandButton()) }
             }
             HStack(spacing:12) {
                 Label(item.lastUsed.map { "Last used " + $0.formatted(.relative(presentation:.named)) } ?? "Last use unknown",systemImage:"clock")
                 Label(row.frequency.map { "\($0) active " + ($0 == 1 ? "day" : "days") + " / 30" } ?? "Frequency unknown",systemImage:"chart.bar.fill")
                     .help("Distinct days observed in the past 30 days. File reads and loaded models are estimates.")
-                if row.forgotten { Text("Forgotten").foregroundStyle(.orange) }
+                if row.forgotten { Text("Forgotten").foregroundStyle(sea).padding(.horizontal,7).padding(.vertical,3).background(.yellow,in:Capsule()) }
             }.font(.caption).foregroundStyle(.primary.opacity(0.78)).padding(.leading,21)
             if let model = row.managed {
                 Text(model.status).font(.caption).foregroundStyle(accent).padding(.leading,21)
             }
             if !compact {
-                if let release = row.managed?.release, let file = release.civit {
+                if let meta = item.lora {
+                    HStack {
+                        if let likes = meta.stats?.thumbsUpCount { Label(likes.formatted(),systemImage:"heart") }
+                        if let downloads = meta.stats?.downloadCount { Label(downloads.formatted(),systemImage:"arrow.down.circle") }
+                        Spacer()
+                        ModelDetails(key:row.ratingKey,profile:nil,expanded:false,local:true)
+                        Link("Civitai ↗",destination:URL(string:"https://civitai.com/models/\(meta.model_id)?modelVersionId=\(meta.version_id)")!)
+                    }.font(.caption).padding(.leading,21)
+                } else if let release = row.managed?.release, let file = release.civit {
                     HStack {
                         Text([release.format,file.category,file.base].joined(separator:" · "))
                         Link("Civitai",destination:file.card)
@@ -343,6 +370,8 @@ struct Discover: View {
             return reverse ? value(a) < value(b) : value(a) > value(b)
         }
     }
+    @AppStorage("discoverGrouping") private var grouping = GroupMode.flat
+    @AppStorage("discoverCompact") private var compact = false
     @State private var next:String?
     @State private var active = ""
     @State private var releases = [Release]()
@@ -352,13 +381,13 @@ struct Discover: View {
         VStack(alignment:.leading,spacing:12) {
             if hot {
                 HStack {
-                    Image(systemName:"flame.fill").foregroundStyle(.orange).font(.title)
+                    Image(systemName:"flame.fill").foregroundStyle(.yellow).font(.title2)
                     Text(Date.now,format:.dateTime.weekday(.wide).month().day()).font(.title2.bold())
                     Spacer()
                     Button("Refresh") { app.refreshHot(manual:true) }.disabled(app.loadingHot || busy)
-                }
-                Text("Top 100 trending text models on Hugging Face. Benchmark scores are unverified and settings may differ. Local highs compare past refreshes on this Mac. New means added in the past 30 days.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }.foregroundStyle(.white).padding(.horizontal,12).padding(.vertical,8).background(sea,in:RoundedRectangle(cornerRadius:12))
+                Text("Top 100 trending text models on Hugging Face. Scores are unverified. New means added in the last 30 days.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 if app.loadingHot { ProgressView().controlSize(.small) }
                 else if !app.hotError.isEmpty { Text(app.hotError).foregroundStyle(.orange) }
                 else if app.today.isEmpty { Text("No new picks today.") }
@@ -377,6 +406,7 @@ struct Discover: View {
             }
             }
             HStack { ModelFilters(showTask:!hot) }.controlSize(.small)
+            HStack { BrowseLayout(mode:$grouping,compact:$compact) }
             HStack {
                 TextField("Filter loaded results by name, task, format, license or platform",text:$filter)
                     .textFieldStyle(.roundedBorder)
@@ -389,50 +419,69 @@ struct Discover: View {
                     if results.isEmpty && !filter.isEmpty {
                         Button("No matches in loaded results · Clear filter") { filter = "" }.buttonStyle(.link)
                     }
-                    ForEach(results,id:\.self) { repo in
-                        VStack(alignment:.leading,spacing:8) {
-                            Button { expand(repo) } label: {
-                                Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
-                                    .lineLimit(1).truncationMode(.middle).help(repo)
-                            }.buttonStyle(.plain).disabled(busy)
-                            ModelDetails(key:repo,profile:profile(repo),expanded:active == repo)
-                                .padding(.leading)
-                            if hot, let pick = app.today.first(where: { $0.repo == repo }) {
-                                HStack {
-                                    VStack(alignment:.leading,spacing:4) {
-                                        Label("Why it’s hot",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)
-                                        Text(pick.reason).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
-                                    }
-                                    Spacer()
-                                    Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
-                                }.padding(.leading)
-                            }
-                            if active == repo {
-                                ForEach(releases,id:\.self) { release in
-                                    HStack {
-                                        VStack(alignment:.leading) {
-                                            Text(release.variant).lineLimit(2)
-                                            Text("\(release.format) · \(sizeLabel(release.bytes)) · \(Hardware.hint(release))").foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Button(hot ? "Download" : "Install") { app.enqueue(release) }
-                                            .disabled(release.bytes > app.available || app.state.models.contains { $0.release == release })
-                                    }.padding(.leading)
-                                }
-                            }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
-                            .background(.background,in:RoundedRectangle(cornerRadius:12))
+                    ModelBranches(rows:results,mode:grouping,key:{ repo in
+                        grouping == .creator ? String(repo.split(separator:"/").first ?? "Unknown") : profile(repo)?.task ?? "Unknown"
+                    }) { children in
+                        ForEach(children,id:\.self) { repo in modelCard(repo) }
                     }
                     BrowseFooter(filtered:!filter.isEmpty,next:next,busy:busy,failed:failed,load:load).frame(maxWidth:.infinity)
                 }
             }
-        }.padding()
+        }.padding().buttonStyle(BrandButton()).tint(.teal)
         .onChange(of:app.state.format) { _,_ in if !busy { active = ""; releases = [] } }
         .onChange(of:app.state.gpuOnly) { _,_ in if !busy { active = ""; releases = [] } }
         .onAppear {
             if !hot { load() }
             else if app.state.hotFeed.map({ Calendar.current.isDateInToday($0.date) }) != true { app.refreshHot(manual:true) }
         }
+    }
+    private func modelCard(_ repo:String) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Button { expand(repo) } label: {
+                HStack {
+                    Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
+                        .lineLimit(1).truncationMode(.middle).help(repo)
+                    if hot || compact {
+                        Text(profile(repo)?.task ?? "Text").font(.caption.bold()).foregroundStyle(sea)
+                            .padding(.horizontal,8).padding(.vertical,4).background(.yellow,in:Capsule())
+                    }
+                    Spacer()
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(busy)
+            if !compact || active == repo {
+                ModelDetails(key:repo,profile:profile(repo),expanded:active == repo,hot:hot)
+                    .padding(.leading)
+            }
+            if hot, let pick = app.today.first(where: { $0.repo == repo }) {
+                HStack {
+                    VStack(alignment:.leading,spacing:4) {
+                        HStack {
+                            Label("Why it’s hot",systemImage:"flame.fill")
+                            if let likes = pick.profile?.likes {
+                                Label(likes.formatted(.number.notation(.compactName)),systemImage:"heart.fill")
+                            }
+                        }.font(.caption.bold()).foregroundStyle(sea).padding(.horizontal,8).padding(.vertical,4)
+                            .background(.yellow,in:RoundedRectangle(cornerRadius:7))
+                        Text(pick.reason).font(.caption).lineLimit(compact && active != repo ? 1 : nil).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
+                    }
+                    Spacer()
+                    Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
+                }.padding(.leading)
+            }
+            if active == repo {
+                ForEach(releases,id:\.self) { release in
+                    HStack {
+                        VStack(alignment:.leading) {
+                            Text(release.variant).lineLimit(2)
+                            Text("\(release.format) · \(sizeLabel(release.bytes)) · \(Hardware.hint(release))").foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(hot ? "Download" : "Install") { app.enqueue(release) }
+                            .disabled(release.bytes > app.available || app.state.models.contains { $0.release == release })
+                    }.padding(.leading)
+                }
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading).modelFrame(highlight:active == repo)
     }
     func load(_ page:String? = nil) {
         guard !busy else { return }

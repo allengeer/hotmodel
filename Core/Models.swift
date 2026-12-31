@@ -25,6 +25,7 @@ struct LocalItem: Hashable, Sendable {
     var parts: [String] = []
     var format: String? = nil
     var bytes: Int64? = nil
+    var lora:LocalLoRA?
     var details: String {
         [format, bytes.map(sizeLabel)].compactMap { $0 }.joined(separator:" · ")
     }
@@ -113,7 +114,8 @@ struct ModelEntry: Identifiable {
         rating = state.rating(managed?.release.repo ?? "local:" + item.path)
         let fields = [item.name,item.path,item.provider,item.format ?? "",managed?.release.variant ?? ""]
         let civit = managed?.release.civit.map { [$0.category,$0.base,$0.filename] } ?? []
-        index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []) + civit)
+        let local = item.lora.map { [$0.name,$0.creator ?? "",$0.base_model,$0.category ?? ""] + ($0.triggers ?? []) } ?? []
+        index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []) + civit + local)
         let key = managed?.id.uuidString ?? item.path
         frequency = item.lastUsed == nil ? nil : state.activeDays(key,last:item.lastUsed).count
         forgotten = Scheduler.forgotten(item.lastUsed,days:state.days)
@@ -135,8 +137,8 @@ struct ModelQuery: Equatable {
             let item = row.item
             guard format.isEmpty || item.format == format,
                   source.isEmpty || item.provider == source,
-                  base.isEmpty || row.managed?.release.civit?.base == base,
-                  category.isEmpty || row.managed?.release.civit?.category == category,
+                  base.isEmpty || (row.managed?.release.civit?.base ?? item.lora?.base_model) == base,
+                  category.isEmpty || (row.managed?.release.civit?.category ?? item.lora?.category) == category,
                   row.index.matches(terms) else { return false }
             switch usage {
             case "Forgotten": return row.forgotten
@@ -154,8 +156,8 @@ struct ModelQuery: Equatable {
             let result:Bool?
             switch order {
             case "Rating": result = compare(a.rating,b.rating)
-            case "Downloads": result = compare(a.profile?.downloads,b.profile?.downloads)
-            case "Likes": result = compare(a.profile?.likes,b.profile?.likes)
+            case "Downloads": result = compare(a.profile?.downloads ?? a.item.lora?.stats?.downloadCount,b.profile?.downloads ?? b.item.lora?.stats?.downloadCount)
+            case "Likes": result = compare(a.profile?.likes ?? a.item.lora?.stats?.thumbsUpCount,b.profile?.likes ?? b.item.lora?.stats?.thumbsUpCount)
             case "Size": result = compare(a.item.bytes,b.item.bytes)
             case "Last use": result = compare(a.item.lastUsed,b.item.lastUsed)
             case "Frequency": result = compare(a.frequency,b.frequency)

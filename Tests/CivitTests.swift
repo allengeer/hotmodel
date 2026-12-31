@@ -19,6 +19,16 @@ final class CivitTests:XCTestCase {
         return try XCTUnwrap(model.modelVersions.first?.release(model))
     }
 
+    func testNumberedLocalLoRA() throws {
+        let local = LocalItem(name:"22800-2633358-granblue-klein9b.safetensors",path:"/loras/Flux/sample.safetensors",provider:"Local",format:"LoRA")
+        XCTAssertEqual(local.displayName,"granblue-klein9b")
+        let ref = try XCTUnwrap(CivitReference(local.name))
+        XCTAssertEqual(ref.model,22800)
+        XCTAssertEqual(ref.version,2633358)
+        XCTAssertNil(CivitReference("2026-sample"))
+        XCTAssertNil(CivitReference("0-0-name"))
+    }
+
     func testStackBrowsingAndLibraryFilters() throws {
         let first = try release(1)
         let second = try release(2)
@@ -95,6 +105,36 @@ extension CivitTests {
         XCTAssertNoThrow(try Civitai.checkAccount(data,status:200))
         XCTAssertThrowsError(try Civitai.checkAccount(data,status:401))
         XCTAssertThrowsError(try Civitai.checkAccount(Data("{}".utf8),status:200))
+    }
+
+    @MainActor func testReorderingPreservesActiveJob() throws {
+        let app = Coordinator()
+        let jobs = try [1,2,3].map { Job(release:try release($0),replace:nil) }
+        app.state.jobs = jobs
+        app.progress = 0.4
+        app.moveJob(jobs[1].id,offset:-1)
+        XCTAssertEqual(app.state.jobs,jobs)
+        app.moveJob(jobs[2].id,offset:-1)
+        XCTAssertEqual(app.state.jobs,[jobs[0],jobs[2],jobs[1]])
+        app.progress = nil
+        app.paused = true
+        app.moveJob(jobs[0].id,offset:1)
+        XCTAssertEqual(app.state.jobs,[jobs[2],jobs[0],jobs[1]])
+    }
+
+    func testCatalogMetadata() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+        let folder = root.appending(path:"loras/catalog")
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let data = #"{"category":"art","candidates":[{"name":"Watercolor","model_id":1,"version_id":22,"base_model":"SDXL","relative_path":"SDXL/1-22-ink.safetensors","creator":"Illustrator","triggers":["paint"]}]}"#
+        try Data(data.utf8).write(to:folder.appending(path:"art.json"))
+        let path = root.appending(path:"loras/SDXL/1-22-ink.safetensors").path
+        let meta = try XCTUnwrap(LocalLoRA.catalog(root)[path])
+        let item = LocalItem(name:"1-22-ink.safetensors",path:path,provider:"Local",format:"LoRA",lora:meta)
+        XCTAssertEqual(item.displayName,"Watercolor")
+        let query = ModelQuery(search:"paint illustrator",base:"SDXL",category:"Art")
+        XCTAssertEqual(query.apply([ModelEntry(item,state:LibraryState())]).count,1)
     }
 
     @MainActor func testQueueRemoval() throws {

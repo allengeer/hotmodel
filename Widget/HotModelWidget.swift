@@ -26,6 +26,8 @@ private struct LibraryProvider: TimelineProvider {
 private struct FeaturedModel:View {
     let repo:String
     let reason:String?
+    let type:String?
+    let likes:Int?
     let large:Bool
     let small:Bool
     let updates:Int
@@ -37,8 +39,10 @@ private struct FeaturedModel:View {
         let pieces = repo.split(separator:"/")
         VStack(alignment:.leading,spacing:large ? 9 : 4) {
             HStack {
-                Label("HOT TODAY",systemImage:"flame.fill").tracking(1.2).font(.caption.bold()).foregroundStyle(coral)
+                Label { Text("HOT TODAY") } icon: { Image("WidgetMark").resizable().scaledToFit().frame(width:17,height:17) }.tracking(1.2).font(.caption.bold()).foregroundStyle(coral)
                 Spacer(minLength:2)
+                if !small, let type { Text(type).font(.caption2).lineLimit(1).foregroundStyle(mint) }
+                if !small, let likes { Label(likes.formatted(.number.notation(.compactName)),systemImage:"heart.fill").font(.caption2) }
                 if updates > 0 {
                     Label("\(updates)",systemImage:"arrow.down.circle.fill").font(.caption.bold()).foregroundStyle(mint)
                         .accessibilityLabel("\(updates) updates")
@@ -56,7 +60,7 @@ private struct FeaturedModel:View {
                 }
                 Spacer(minLength:0)
                 if !small {
-                    Image("HotModel").resizable().scaledToFit().frame(width:large ? 74 : 51)
+                    Image("WidgetMark",bundle:.main).resizable().scaledToFit().frame(width:large ? 74 : 51)
                         .shadow(color:coral.opacity(0.35),radius:12).accessibilityHidden(true)
                 }
             }
@@ -68,6 +72,11 @@ private struct FeaturedModel:View {
                 Image(systemName:"arrow.up.right.circle.fill").font(.title3)
             }.foregroundStyle(mint)
             if large {
+                HStack {
+                    Link("Images",destination:URL(string:"\(Snapshot.scheme)://images")!)
+                    Link("Video",destination:URL(string:"\(Snapshot.scheme)://video")!)
+                    Link("For your models",destination:URL(string:"\(Snapshot.scheme)://loras")!)
+                }.font(.caption.bold()).foregroundStyle(.black).padding(6).background(.yellow,in:Capsule())
                 Divider().overlay(mint.opacity(0.35))
                 HStack {
                     Text("LIBRARY").tracking(1)
@@ -85,7 +94,7 @@ private struct FeaturedModel:View {
             }
         }
         .foregroundStyle(.white)
-        .widgetURL(URL(string:"hotmodel://today"))
+        .widgetURL(URL(string:"\(Snapshot.scheme)://today"))
         .containerBackground(for:.widget) {
             ZStack {
                 LinearGradient(colors:[Color(red:0.04,green:0.13,blue:0.16),Color(red:0.02,green:0.31,blue:0.29)],startPoint:.leading,endPoint:.bottomTrailing)
@@ -115,11 +124,11 @@ private struct LibraryView: View {
         let mint = Color(red:0.53,green:0.91,blue:0.82)
         let ember = Color(red:1,green:0.53,blue:0.34)
         if let pick {
-            FeaturedModel(repo:pick,reason:small ? snapshot?.compactReason ?? snapshot?.pickReason : snapshot?.pickReason,large:family == .systemLarge,small:small,updates:count,models:models)
+            FeaturedModel(repo:pick,reason:small ? snapshot?.compactReason ?? snapshot?.pickReason : snapshot?.pickReason,type:snapshot?.pickType,likes:snapshot?.likes,large:family == .systemLarge,small:small,updates:count,models:models)
         } else {
         VStack(alignment:.leading,spacing:6) {
             HStack {
-                Label("HotModel",systemImage:"flame.fill").font(.headline).foregroundStyle(ember)
+                Label { Text("HotModel") } icon: { Image("WidgetMark").resizable().scaledToFit().frame(width:19,height:19) }.font(.headline).foregroundStyle(ember)
                 Spacer(minLength:0)
                 if !small, let checked = snapshot?.refreshed {
                     Text(checked,style:.relative).font(.caption).foregroundStyle(.secondary)
@@ -150,7 +159,7 @@ private struct LibraryView: View {
             }
         }
         .foregroundStyle(.white)
-        .widgetURL(URL(string:"hotmodel://library"))
+        .widgetURL(URL(string:"\(Snapshot.scheme)://library"))
         .containerBackground(for:.widget) {
             LinearGradient(colors:[Color(red:0.06,green:0.18,blue:0.2),Color(red:0.02,green:0.29,blue:0.28)],startPoint:.topLeading,endPoint:.bottomTrailing)
         }
