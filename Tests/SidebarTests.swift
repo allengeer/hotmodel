@@ -3,6 +3,26 @@ import XCTest
 @testable import HotModel
 
 final class SidebarTests:XCTestCase {
+    @MainActor func testPagingOnlyRequestsVisibleContinuation() async throws {
+        var requests = [String]()
+        let host = NSHostingView(rootView:ScrollView {
+            VStack {
+                BrowseFooter(filtered:true,next:"filtered",busy:false,failed:false) { requests.append($0 ?? "") }
+                BrowseFooter(filtered:false,next:"visible",busy:false,failed:false) { requests.append($0 ?? "") }
+                Color.clear.frame(height:900)
+                BrowseFooter(filtered:false,next:"offscreen",busy:false,failed:false) { requests.append($0 ?? "") }
+            }
+        })
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:400,height:300),
+                              styleMask:[.titled],backing:.buffered,defer:false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for:.milliseconds(650))
+        XCTAssertEqual(requests,["visible"])
+    }
+
     @MainActor func testHotTodayKeepsSidebarAtMinimumWidth() async throws {
         let app = Coordinator()
         app.state.root = FileManager.default.temporaryDirectory

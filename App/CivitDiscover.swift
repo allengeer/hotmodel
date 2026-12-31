@@ -26,12 +26,30 @@ struct CivitDiscover:View {
     @State private var asking = false
     @State private var active:Int?
     @State private var selected:String?
+    @AppStorage("civitTiles") private var tiles = true
+    @State private var order = "Default"
+    @State private var reverse = false
+    @State private var indexes = [Int:SearchIndex]()
+    @State private var pages = Set<String>()
+    @State private var failed = false
     var results:[Civitai.Item] {
         let terms = SearchIndex.tokens(filter)
-        return items.filter { item in
+        let matches = items.filter { item in
             if let selected { return selected == item.key }
             guard base.isEmpty || item.modelVersions.contains(where:{ $0.baseModel == base }) else { return false }
-            return terms.isEmpty || SearchIndex(item.profile.searchFields).matches(terms)
+            return terms.isEmpty || indexes[item.id]?.matches(terms) == true
+        }
+        guard order != "Default" else { return matches }
+        return matches.sorted { a,b in
+            let left = reverse ? b : a
+            let right = reverse ? a : b
+            switch order {
+            case "Name": return left.name.localizedStandardCompare(right.name) == .orderedAscending
+            case "Creator": return (left.creator?.username ?? "").localizedStandardCompare(right.creator?.username ?? "") == .orderedAscending
+            case "Downloads": return (left.stats?.downloadCount ?? 0) > (right.stats?.downloadCount ?? 0)
+            case "Likes": return (left.stats?.thumbsUpCount ?? 0) > (right.stats?.thumbsUpCount ?? 0)
+            default: return app.state.rating(left.key) > app.state.rating(right.key)
+            }
         }
     }
     var body:some View {
@@ -54,23 +72,43 @@ struct CivitDiscover:View {
                         Text(name).tag(name)
                     }
                 }.onChange(of:base) { _,_ in selected = nil }
+                Picker("Layout",selection:$tiles) {
+                    Image(systemName:"square.grid.2x2").accessibilityLabel("Tiles").tag(true)
+                    Image(systemName:"list.bullet").accessibilityLabel("List").tag(false)
+                }.labelsHidden().pickerStyle(.segmented).frame(width:84)
             }
+            let rows = results
             HStack {
-                TextField("Filter by base, creator, category or tag",text:$filter)
+                TextField("Filter loaded models by name, tag, creator or trigger word",text:$filter)
                     .textFieldStyle(.roundedBorder).onChange(of:filter) { _,_ in selected = nil }
                 if selected != nil { Button("Show all") { selected = nil; filter = "" } }
-                Text("\(results.count) models").foregroundStyle(.secondary)
+                BrowseSort(order:$order,reverse:$reverse,choices:["Default","Name","Creator","Downloads","Likes","Rating"])
+                Text("\(rows.count) of \(items.count)").foregroundStyle(.secondary).monospacedDigit()
             }
-            if busy { ProgressView().controlSize(.small) }
-            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
-            List {
-                ForEach(results) { item in
-                    CivitRow(item:item,expanded:active == item.id) {
-                        active = active == item.id ? nil : item.id
-                    }.padding(.vertical,8)
-                }
-                if let next { Button("Load More") { load(next) }.disabled(busy) }
+            if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
+            if rows.isEmpty && (!filter.isEmpty || !base.isEmpty) {
+                Button("No matches yet · Clear filters") { filter = ""; base = "" }.buttonStyle(.link)
             }
+            ScrollView {
+                LazyVStack(spacing:10) {
+                    if tiles {
+                        LazyVGrid(columns:[GridItem(.adaptive(minimum:138,maximum:210),spacing:12)],spacing:14) {
+                            ForEach(rows) { item in
+                                ModelTile(item:item,active:$active)
+                            }
+                        }
+                    } else {
+                        ForEach(rows) { item in
+                            CivitRow(item:item,expanded:active == item.id) {
+                                active = active == item.id ? nil : item.id
+                            }.padding(12).background(.background,in:RoundedRectangle(cornerRadius:12))
+                        }
+                    }
+                    if selected == nil {
+                        BrowseFooter(filtered:!filter.isEmpty || !base.isEmpty,next:next,busy:busy,failed:failed,load:load)
+                    }
+                }.padding(4)
+            }.scrollContentBackground(.hidden)
         }.padding().onAppear { if items.isEmpty { load() } }
         .sheet(isPresented:$asking) {
             AskDiscover(models:items.map(\.profile)) { repo in
@@ -81,18 +119,20 @@ struct CivitDiscover:View {
     }
     func load(_ page:String? = nil) {
         guard !busy else { return }
-        busy = true; error = ""; selected = nil
-        if page == nil { items = []; base = ""; active = nil; next = nil; filter = "" }
+        busy = true; error = ""; failed = false; selected = nil
+        if page == nil { pages = []; indexes = [:]; items = []; base = ""; active = nil; next = nil; filter = "" }
         Task {
             defer { busy = false }
             do {
                 let batch = try await Civitai.search(query,type:type,page:page,token:Credentials.read(civit:true))
                 for item in batch.items where item.visible && !items.contains(where:{ $0.id == item.id }) {
+                    indexes[item.id] = item.browseIndex
                     items.append(item)
                 }
-                next = batch.metadata?.nextPage
-                if items.isEmpty { error = "No matching models on this page." }
-            } catch { self.error = error.localizedDescription }
+                if let page { pages.insert(page) }
+                next = batch.metadata?.nextPage.flatMap { pages.contains($0) ? nil : $0 }
+                if items.isEmpty && next == nil { error = "No matching models on this page." }
+            } catch { failed = true; self.error = error.localizedDescription }
         }
     }
 }
@@ -188,6 +228,83 @@ struct SampleImage:View {
             } else if phase.error == nil {
                 ProgressView().controlSize(.small).frame(width:104,height:104)
             }
+        }
+    }
+}
+
+private struct ModelTile:View {
+    let item:Civitai.Item
+    @Binding var active:Int?
+    @State private var hovered = false
+
+    var body:some View {
+        Button { active = item.id } label: {
+            VStack(alignment:.leading,spacing:7) {
+                RoundedRectangle(cornerRadius:12)
+                    .fill(.secondary.opacity(0.1)).aspectRatio(1,contentMode:.fit)
+                    .overlay {
+                        GeometryReader { box in
+                            AsyncImage(url:item.modelVersions.lazy.compactMap { $0.images?.compactMap(\.thumbnail).first }.first) { phase in
+                                if let image = phase.image {
+                                    image.resizable().scaledToFill()
+                                } else {
+                                    Image(systemName:"photo").font(.title).foregroundStyle(.secondary)
+                                }
+                            }.frame(width:box.size.width,height:box.size.height)
+                        }
+                    }.clipShape(RoundedRectangle(cornerRadius:12))
+                    .overlay(RoundedRectangle(cornerRadius:12).stroke(hovered || active == item.id ? Color.accentColor : .clear,lineWidth:2))
+                Text(item.name).font(.callout.weight(.semibold)).lineLimit(1).padding(.horizontal,3)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hovered = $0 }
+        .accessibilityLabel(item.name).accessibilityHint("Show model details and versions")
+        .help(item.name)
+        .popover(isPresented:Binding(get:{ active == item.id },set:{ if !$0 && active == item.id { active = nil } })) {
+            ScrollView {
+                CivitRow(item:item,expanded:true) { active = nil }.padding()
+            }.frame(width:510,height:410)
+        }
+    }
+}
+
+struct BrowseSort:View {
+    @Binding var order:String
+    @Binding var reverse:Bool
+    let choices:[String]
+    var body:some View {
+        Picker("Sort loaded results",selection:$order) {
+            ForEach(choices,id:\.self) { Text($0) }
+        }.labelsHidden().frame(width:120).help("Sort loaded results")
+        .onChange(of:order) { reverse = false }
+        Button { reverse.toggle() } label: {
+            Image(systemName:(["Name","Creator"].contains(order) != reverse) ? "arrow.up" : "arrow.down")
+        }.disabled(order == "Default").accessibilityLabel("Reverse sort order").help("Reverse sort order")
+    }
+}
+
+struct BrowseFooter:View {
+    let filtered:Bool
+    let next:String?
+    let busy:Bool
+    let failed:Bool
+    let load:(String?)->Void
+    var body:some View {
+        if busy {
+            ProgressView().controlSize(.small).padding(8)
+        } else if failed {
+            Button("Retry") { load(next) }
+        } else if let next {
+            GeometryReader { proxy in
+                // Filters apply to loaded results. Never crawl the catalog to fill a short filtered list.
+                let viewport = proxy.bounds(of:.scrollView)
+                let nearEnd = (viewport?.maxY ?? 0) >= -80
+                let ready = nearEnd && (!filtered || (viewport?.maxY ?? 0) < 16)
+                Color.clear.task(id:ready ? next : nil) {
+                    guard ready else { return }
+                    do { try await Task.sleep(for:.milliseconds(250)) } catch { return }
+                    load(next)
+                }
+            }.frame(height:12)
         }
     }
 }

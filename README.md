@@ -100,7 +100,7 @@ Always calculate the checksum after stapling. Publication requires a valid stapl
 
 Discover lists standalone SafeTensors checkpoints at a repository’s root by filename alongside component folders. Choose the checkpoint for a single-file download. A local pipeline groups its component folders while root checkpoints remain separate. Complete numbered shard sets stay together.
 
-In Discover, search Hugging Face first. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Load more pages to widen the search. Hot Today supports the same local filter. Sort by downloads, likes, trend score or personal rating.
+In Discover, search Hugging Face first. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Scroll towards the end to fetch the next page automatically. If a local filter leaves too few results to scroll, clear it to keep browsing. Hot Today supports the same local filter. Sort loaded results by name, downloads, likes, trend score or personal rating. Use the arrow to reverse the order.
 
 Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
 
@@ -108,7 +108,7 @@ Expand a repository to read an excerpt when available, or open **Model card** fo
 
 ### Civitai and LoRA stacks
 
-Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Filter the loaded list by base, creator or category. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Search sends `browsinglevel=31` and includes mature results. HotModel checks sample level flags locally against the same mask. Click a thumbnail for a larger view, adjust zoom and scroll to pan. Video examples open as stills. Choose a model type for the remote search or a base to filter loaded results. Expand a model to see more samples, versions, trigger words and file sizes.
+Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Choose tiles for compact previews or switch to the list for inline details. Click a tile to see versions and downloads. Scroll for more results. Filter loaded models by base, creator, category, tag, version or trigger word. Sort by name, creator, downloads, likes or personal rating. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Search sends `browsinglevel=31` and includes mature results. HotModel checks sample level flags locally against the same mask. Click a thumbnail for a larger view, adjust zoom and scroll to pan. Video examples open as stills. Choose a model type for the remote search or a base to filter loaded results. Expand a model to see more samples, versions, trigger words and file sizes.
 
 Choose **Add to stack → New stack** on a LoRA version. Give the stack a name and category, then add other LoRAs with the same published base. Open **LoRA Stacks** to edit categories, remove members or download all missing files. Stacks are saved groups of pinned versions. They do not merge weights or run inference. Each file installs separately. Already installed, archived or queued files are skipped by SHA-256.
 

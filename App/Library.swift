@@ -272,6 +272,9 @@ struct Discover: View {
     @State private var filter = ""
     @State private var order = "Default"
 
+    @State private var reverse = false
+    @State private var pages = Set<String>()
+    @State private var failed = false
     func profile(_ repo:String) -> ModelProfile? {
         hot ? app.today.first(where:{ $0.repo == repo })?.profile : profiles[repo]
     }
@@ -290,7 +293,12 @@ struct Discover: View {
             default: return Double(profile(repo)?.downloads ?? -1)
             }
         }
-        return rows.sorted { value($0) > value($1) }
+        return rows.sorted { a,b in
+            if order == "Name" {
+                return a.localizedStandardCompare(b) == (reverse ? .orderedDescending : .orderedAscending)
+            }
+            return reverse ? value(a) < value(b) : value(a) > value(b)
+        }
     }
     @State private var next:String?
     @State private var active = ""
@@ -327,53 +335,53 @@ struct Discover: View {
             }
             HStack { ModelFilters(showTask:!hot) }.controlSize(.small)
             HStack {
-                TextField("Filter results by name, task, format, license or platform",text:$filter)
+                TextField("Filter loaded results by name, task, format, license or platform",text:$filter)
                     .textFieldStyle(.roundedBorder)
-                Picker("Sort",selection:$order) {
-                    ForEach(["Default","Downloads","Likes","Trend","Rating"],id:\.self) { Text($0) }
-                }.frame(width:155)
+                BrowseSort(order:$order,reverse:$reverse,choices:["Default","Name","Downloads","Likes","Trend","Rating"])
             }
-            if busy { ProgressView().controlSize(.small) }
             if !info.isEmpty { Text(info).foregroundStyle(.secondary) }
-            List {
-                let results = visible
-                if results.isEmpty && !filter.isEmpty {
-                    Button("No matches in loaded results · Clear filter") { filter = "" }.buttonStyle(.link)
-                }
-                ForEach(results,id:\.self) { repo in
-                    VStack(alignment:.leading,spacing:8) {
-                        Button { expand(repo) } label: {
-                            Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
-                                .lineLimit(1).truncationMode(.middle).help(repo)
-                        }.buttonStyle(.plain).disabled(busy)
-                        ModelDetails(key:repo,profile:profile(repo),expanded:active == repo)
-                            .padding(.leading)
-                        if hot, let pick = app.today.first(where: { $0.repo == repo }) {
-                            HStack {
-                                VStack(alignment:.leading,spacing:4) {
-                                    Label("Why it’s hot",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)
-                                    Text(pick.reason).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
-                                }
-                                Spacer()
-                                Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
-                            }.padding(.leading)
-                        }
-                        if active == repo {
-                            ForEach(releases,id:\.self) { release in
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:10) {
+                    let results = visible
+                    if results.isEmpty && !filter.isEmpty {
+                        Button("No matches in loaded results · Clear filter") { filter = "" }.buttonStyle(.link)
+                    }
+                    ForEach(results,id:\.self) { repo in
+                        VStack(alignment:.leading,spacing:8) {
+                            Button { expand(repo) } label: {
+                                Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
+                                    .lineLimit(1).truncationMode(.middle).help(repo)
+                            }.buttonStyle(.plain).disabled(busy)
+                            ModelDetails(key:repo,profile:profile(repo),expanded:active == repo)
+                                .padding(.leading)
+                            if hot, let pick = app.today.first(where: { $0.repo == repo }) {
                                 HStack {
-                                    VStack(alignment:.leading) {
-                                        Text(release.variant).lineLimit(2)
-                                        Text("\(release.format) · \(sizeLabel(release.bytes)) · \(Hardware.hint(release))").foregroundStyle(.secondary)
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Label("Why it’s hot",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)
+                                        Text(pick.reason).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
                                     }
                                     Spacer()
-                                    Button(hot ? "Download" : "Install") { app.enqueue(release) }
-                                        .disabled(release.bytes > app.available || app.state.models.contains { $0.release == release })
+                                    Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
                                 }.padding(.leading)
                             }
-                        }
-                    }.padding(.vertical,10)
+                            if active == repo {
+                                ForEach(releases,id:\.self) { release in
+                                    HStack {
+                                        VStack(alignment:.leading) {
+                                            Text(release.variant).lineLimit(2)
+                                            Text("\(release.format) · \(sizeLabel(release.bytes)) · \(Hardware.hint(release))").foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button(hot ? "Download" : "Install") { app.enqueue(release) }
+                                            .disabled(release.bytes > app.available || app.state.models.contains { $0.release == release })
+                                    }.padding(.leading)
+                                }
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                            .background(.background,in:RoundedRectangle(cornerRadius:12))
+                    }
+                    BrowseFooter(filtered:!filter.isEmpty,next:next,busy:busy,failed:failed,load:load).frame(maxWidth:.infinity)
                 }
-                if let next { Button("Load More") { load(next) }.disabled(busy) }
             }
         }.padding()
         .onChange(of:app.state.format) { _,_ in if !busy { active = ""; releases = [] } }
@@ -385,8 +393,8 @@ struct Discover: View {
     }
     func load(_ page:String? = nil) {
         guard !busy else { return }
-        busy = true; active = ""; info = ""
-        if page == nil { repos = []; profiles = [:]; indexes = [:]; next = nil; filter = "" }
+        busy = true; failed = false; info = ""
+        if page == nil { pages = []; active = ""; repos = []; profiles = [:]; indexes = [:]; next = nil; filter = "" }
         Task {
             defer { busy = false }
             do {
@@ -396,9 +404,10 @@ struct Discover: View {
                     profiles[model.id] = model
                     indexes[model.id] = SearchIndex(model.searchFields)
                 }
-                next = result.next
+                if let page { pages.insert(page) }
+                next = result.next.flatMap { pages.contains($0) ? nil : $0 }
                 if repos.isEmpty { info = "No matching repositories." }
-            } catch { info = error.localizedDescription }
+            } catch { failed = true; info = error.localizedDescription }
         }
     }
     func expand(_ repo:String) {

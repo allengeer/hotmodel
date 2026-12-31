@@ -109,6 +109,10 @@ enum Civitai {
             let values = (tags ?? []).map { $0.lowercased() }
             return ["character","style","clothing","pose","concept","background","vehicle","animal","motion"].first { values.contains($0) }?.capitalized ?? "Other"
         }
+        var browseIndex:SearchIndex {
+            let words = modelVersions.flatMap { [$0.name] + ($0.trainedWords ?? []) }
+            return SearchIndex(profile.searchFields + words)
+        }
         var profile:ModelProfile {
             let bases = Set(modelVersions.compactMap(\.baseModel)).sorted()
             let video = bases.contains { $0.lowercased().contains("video") } ||

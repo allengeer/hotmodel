@@ -4,8 +4,14 @@ import XCTest
 final class CivitTests:XCTestCase {
     func item(_ id:Int,base:String = "SDXL",filename:String = "style.safetensors") throws -> Civitai.Item {
         let hash = String(repeating:String(id),count:64)
-        let json = #"{"id":\#(id),"name":"Ink","type":"LORA","tags":["style"],"nsfw":false,"modelVersions":[{"id":\#(id),"name":"v1","baseModel":"\#(base)","files":[{"name":"\#(filename)","type":"Model","primary":true,"sizeKB":1.5,"hashes":{"SHA256":"\#(hash)"},"virusScanResult":"Success","pickleScanResult":"Success"}]}]}"#
+        let json = #"{"id":\#(id),"name":"Ink","type":"LORA","tags":["style"],"nsfw":false,"modelVersions":[{"id":\#(id),"name":"v1","trainedWords":["India Ink"],"baseModel":"\#(base)","files":[{"name":"\#(filename)","type":"Model","primary":true,"sizeKB":1.5,"hashes":{"SHA256":"\#(hash)"},"virusScanResult":"Success","pickleScanResult":"Success"}]}]}"#
         return try JSONDecoder().decode(Civitai.Item.self,from:Data(json.utf8))
+    }
+
+    func testBrowseIndexCombinesVersionTriggerBaseAndTag() throws {
+        let index = try item(1).browseIndex
+        XCTAssertTrue(index.matches(SearchIndex.tokens("india SDXL v1 style")))
+        XCTAssertFalse(index.matches(SearchIndex.tokens("india flux")))
     }
 
     func release(_ id:Int,base:String = "SDXL") throws -> Release {
