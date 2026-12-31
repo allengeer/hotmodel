@@ -1,9 +1,24 @@
 # HotModel
 
-A macOS 14+ menu bar utility for managing local models on Apple Silicon. HotModel manages files and metadata. It never runs inference.
+A macOS 14+ menu bar utility for managing local models on Apple Silicon. Use HotModel to discover, compare, download and update models. You choose where to run them.
 
 [☕ Buy me a coffee](https://buymeacoffee.com/allengeer)
 
+## HotModel with and without GPU Pipeline
+
+**HotModel works on its own.** If you use one app to run models, you can keep that setup. [GPU Pipeline](https://github.com/allengeer/gpupipeline) is an optional companion for apps that share a Mac and frequently switch between models.
+
+| What happens | HotModel alone | HotModel with GPU Pipeline |
+| --- | --- | --- |
+| Find and download models | HotModel manages your library and download queue. | The same HotModel features and download queue are available. |
+| Run a model | Open a compatible model in your preferred app. | Connected apps send requests to a shared queue. GPU Pipeline runs one request at a time using llama.cpp or MLX. |
+| Switch between models | Each app decides when to load or unload a model. | GPU Pipeline keeps one model loaded and can group requests to reduce reloads, taking priority and wait time into account. |
+
+For example, if three requests arrive for models A, B and A, GPU Pipeline may run both A requests together. That saves a reload, though the B request may wait longer.
+
+### Use a HotModel download with GPU Pipeline
+
+Expand the model in **Library** to find its path. In GPU Pipeline’s [configuration](https://github.com/allengeer/gpupipeline#readme), set `path` to the GGUF file for `llama.cpp` or the model directory for `mlx`. Install the matching runtime and connect your client to GPU Pipeline. Installing both apps alone won’t register models or route requests automatically.
 
 ## Install with Homebrew
 
