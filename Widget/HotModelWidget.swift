@@ -62,8 +62,8 @@ private struct FeaturedModel:View {
             }
             Spacer(minLength:0)
             HStack(spacing:5) {
-                Text(small ? evidence.components(separatedBy:" · highest of ")[0] : evidence)
-                    .font(.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.84)
+                Text(evidence)
+                    .font(.caption.weight(.semibold)).lineLimit(large ? 3 : 2).minimumScaleFactor(0.84)
                 Spacer(minLength:0)
                 Image(systemName:"arrow.up.right.circle.fill").font(.title3)
             }.foregroundStyle(mint)
@@ -115,7 +115,7 @@ private struct LibraryView: View {
         let mint = Color(red:0.53,green:0.91,blue:0.82)
         let ember = Color(red:1,green:0.53,blue:0.34)
         if let pick {
-            FeaturedModel(repo:pick,reason:snapshot?.pickReason,large:family == .systemLarge,small:small,updates:count,models:models)
+            FeaturedModel(repo:pick,reason:small ? snapshot?.compactReason ?? snapshot?.pickReason : snapshot?.pickReason,large:family == .systemLarge,small:small,updates:count,models:models)
         } else {
         VStack(alignment:.leading,spacing:6) {
             HStack {

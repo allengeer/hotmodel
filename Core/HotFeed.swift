@@ -5,6 +5,8 @@ struct HotFeed: Codable, Equatable {
         let repo: String
         let reason: String
         var profile: ModelProfile?
+        var widgetText: String?
+        var compactText: String?
     }
     let date: Date
     let picks: [Pick]
@@ -52,7 +54,7 @@ struct HotFeed: Codable, Equatable {
         let candidates = rows.filter {
             (try? Catalog.api($0.id)) != nil && ($0.tags ?? []).contains { ["gguf","safetensors"].contains($0) }
         }.sorted { ($0.trendingScore ?? 0) > ($1.trendingScore ?? 0) }
-        var leaders = [String:String]()
+        var leaders = [String:(detail:String, widget:String, compact:String)]()
         for benchmark in ["Idavidrein/gpqa","TIGER-Lab/MMLU-Pro","SWE-bench/SWE-bench_Verified"] {
             var scores = [String:[String:Double]]()
             for model in candidates {
@@ -74,9 +76,23 @@ struct HotFeed: Codable, Equatable {
                 case "SWE-bench/SWE-bench_Verified/swe_bench_%_resolved": title = "SWE-bench Verified"
                 default: continue
                 }
-                let record = previous.map { best > $0 } == true ? "New local high · " : ""
+                let skill: String
+                switch title {
+                case "GPQA Diamond": skill = "graduate-level science questions"
+                case "MMLU-Pro": skill = "reasoning across academic subjects"
+                default: skill = "fixing real software issues"
+                }
+                let tied = group.values.filter { $0 == best }.count > 1
+                let score = best.formatted(.number.precision(.fractionLength(0...2)))
+                let lead = tied ? "tied for first" : "ranked first"
+                var detail = "It \(lead) among \(group.count) models in today’s sample that reported \(title) scores. It scored \(score) on \(skill)."
+                if let previous, best > previous {
+                    detail += " That beats the previous high of \(previous.formatted()) recorded on this Mac."
+                }
+                let widget = "It \(lead) among \(group.count) models on \(title) with a reported score of \(score)."
+                let compact = "\(tied ? "Tied for first" : "First") of \(group.count) on \(title)"
                 for (repo,value) in group where value == best {
-                    leaders[repo] = "\(record)\(title) · \(best.formatted(.number.precision(.fractionLength(0...2)))) · highest of \(group.count) reporting"
+                    leaders[repo] = (detail,widget,compact)
                 }
             }
         }
@@ -87,11 +103,25 @@ struct HotFeed: Codable, Equatable {
             guard !picks.contains(where: { $0.repo == model.id }) else { continue }
             let age = model.createdAt.flatMap(parser.date).map { now.timeIntervalSince($0) }
             let fresh = age.map { (0.0...2592000.0).contains($0) } == true
-            let reason: String
-            if let lead = leaders[model.id] { reason = lead }
-            else if let score = model.trendingScore, score > 0 { reason = "Hugging Face trend score · \(score.formatted(.number.precision(.fractionLength(0...2))))" }
-            else { continue }
-            picks.append(Pick(repo:model.id,reason:(fresh ? "New · " : "") + reason,profile:model.summaryOnly))
+            let detail: String
+            let widget: String
+            let compact: String
+            if let lead = leaders[model.id] {
+                (detail, widget, compact) = lead
+            } else if let score = model.trendingScore, score > 0 {
+                let rank = 1 + candidates.filter { ($0.trendingScore ?? 0) > score }.count
+                let position = "#\(rank) of \(candidates.count)"
+                detail = "It ranks \(position) by Hugging Face trend score among the text models HotModel screened today."
+                widget = "It ranks \(position) by trend score in today’s sample."
+                compact = "\(position) by trend score"
+            } else { continue }
+            var explanation = detail
+            if let downloads = model.downloads, downloads > 0 {
+                let count = downloads.formatted()
+                explanation += " Hugging Face recorded \(count) \(downloads == 1 ? "download" : "downloads") in the past 30 days."
+            }
+            if fresh { explanation += " The repository was added in the past 30 days." }
+            picks.append(Pick(repo:model.id,reason:explanation,profile:model.summaryOnly,widgetText:widget,compactText:compact))
             if picks.count == 12 { break }
         }
         return HotFeed(date:now,picks:picks,records:highs)

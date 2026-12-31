@@ -73,7 +73,7 @@ import WidgetKit
         guard !loadingHot, state.root != nil, fatal.isEmpty else { return }
         if !manual {
             guard !checking, updates.isEmpty, !updater.busy, updater.available == nil,
-                  Date() >= retryHot, state.hotFeed.map({ Calendar.current.isDateInToday($0.date) }) != true else { return }
+                  Date() >= retryHot, state.hotFeed.map({ Calendar.current.isDateInToday($0.date) && $0.picks.allSatisfy { $0.widgetText != nil } }) != true else { return }
         }
         loadingHot = true
         hotError = ""
@@ -107,7 +107,8 @@ import WidgetKit
         let snapshot = Snapshot(refreshed:state.lastCheck,entries:state.models.filter { !$0.archived }.map {
             .init(name:$0.release.repo,version:String($0.release.revision.prefix(8)),status:$0.status)
         } + external.map { .init(name:$0.name,version:$0.provider,status:"External") },
-            pick:today.first?.repo, pickDate:state.hotFeed?.date, pickReason:today.first?.reason)
+            pick:today.first?.repo, pickDate:state.hotFeed?.date, pickReason:today.first?.widgetText ?? today.first?.reason,
+            compactReason:today.first?.compactText)
         if (try? snapshot.write()) != nil { WidgetCenter.shared.reloadAllTimelines() }
     }
     func configure(root: URL, rate: Double?, login: Bool) {

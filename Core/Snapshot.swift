@@ -6,6 +6,7 @@ struct Snapshot: Codable {
     var pick: String?
     var pickDate: Date?
     var pickReason: String?
+    var compactReason: String?
     struct Entry: Codable {
         var name: String
         var version: String

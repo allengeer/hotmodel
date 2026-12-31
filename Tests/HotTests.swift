@@ -22,9 +22,16 @@ final class HotTests: XCTestCase {
         }
         let result = HotFeed.rank(rows,now:.now)
         let improved = HotFeed.rank(rows,now:.now,records:["Idavidrein/gpqa/diamond":2])
-        XCTAssertTrue(improved.picks.first!.reason.contains("New local high"))
+        XCTAssertTrue(improved.picks.first!.reason.contains("previous high of 2"))
         XCTAssertEqual(result.picks.first?.repo,"org/m3")
-        XCTAssertTrue(result.picks.first!.reason.contains("highest of 3"))
+        XCTAssertTrue(result.picks.first!.reason.contains("ranked first among 3"))
+        XCTAssertTrue(result.picks.first!.reason.contains("science questions"))
+        XCTAssertEqual(result.picks.first?.compactText,"First of 3 on GPQA Diamond")
+        XCTAssertTrue(result.picks[1].reason.contains("#1 of 3"))
+        let json = String(decoding:try JSONEncoder().encode(rows[2]),as:UTF8.self)
+        let tie = try JSONDecoder().decode(HotFeed.Candidate.self,from:Data(json.replacingOccurrences(of:"m3",with:"m4").utf8))
+        let tied = HotFeed.rank(rows + [tie],now:.now)
+        XCTAssertTrue(tied.picks.first!.reason.contains("tied for first among 4"))
         XCTAssertEqual(HotFeed.rank(Array(rows.prefix(2)),now:.now).picks.first?.repo,"org/m1")
     }
 }

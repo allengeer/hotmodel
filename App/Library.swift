@@ -332,7 +332,10 @@ struct Discover: View {
                             .padding(.leading)
                         if hot, let pick = app.today.first(where: { $0.repo == repo }) {
                             HStack {
-                                Text(pick.reason).foregroundStyle(.secondary).lineLimit(2)
+                                VStack(alignment:.leading,spacing:4) {
+                                    Label("Why it’s hot",systemImage:"flame.fill").font(.caption.bold()).foregroundStyle(.orange)
+                                    Text(pick.reason).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
+                                }
                                 Spacer()
                                 Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
                             }.padding(.leading)
