@@ -6,6 +6,7 @@ struct Library: View {
         NavigationSplitView {
             List(selection:$app.section) {
                 Label("Library",systemImage:"square.stack.3d.up").tag("Library")
+                Label("Hot Today",systemImage:"flame.fill").tag("Hot Today")
                 Label("Discover",systemImage:"magnifyingglass").tag("Discover")
                 Label("Updates",systemImage:"arrow.down.circle").badge(app.updates.count).tag("Updates")
                 Label("Archive",systemImage:"archivebox").tag("Archive")
@@ -26,7 +27,8 @@ struct Library: View {
                         Button("Dismiss") { app.message = "" }
                     }.padding().background(.orange.opacity(0.1))
                 }
-                if app.section == "Discover" { Discover() }
+                if app.section == "Hot Today" { Discover(hot:true) }
+                else if app.section == "Discover" { Discover() }
                 else if app.section == "Preferences" { Preferences() }
                 else { inventory }
                 if !app.state.jobs.isEmpty { Divider(); TransferBar().padding() }
@@ -237,6 +239,7 @@ struct InventoryRow: View {
 }
 
 struct Discover: View {
+    var hot = false
     @EnvironmentObject var app:Coordinator
     @State private var search = ""
     @State private var repos = [String]()
@@ -247,19 +250,41 @@ struct Discover: View {
     @State private var info = ""
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
+            if hot {
+                HStack {
+                    Image(systemName:"flame.fill").foregroundStyle(.orange).font(.title)
+                    Text(Date.now,format:.dateTime.weekday(.wide).month().day()).font(.title2.bold())
+                    Spacer()
+                    Button("Refresh") { app.refreshHot(manual:true) }.disabled(app.loadingHot || busy)
+                }
+                Text("Top 100 trending text models on Hugging Face. Benchmark scores are unverified and settings may differ. Local highs compare past refreshes on this Mac. New means added in the past 30 days.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                if app.loadingHot { ProgressView().controlSize(.small) }
+                else if !app.hotError.isEmpty { Text(app.hotError).foregroundStyle(.orange) }
+                else if app.today.isEmpty { Text("No new picks today.") }
+            } else {
             HStack {
                 TextField("Search Hugging Face",text:$search).textFieldStyle(.roundedBorder).onSubmit { load() }
                 Button("Search") { load() }.disabled(busy)
             }
-            HStack { ModelFilters() }.controlSize(.small)
+            }
+            HStack { ModelFilters(showTask:!hot) }.controlSize(.small)
             if busy { ProgressView().controlSize(.small) }
             if !info.isEmpty { Text(info).foregroundStyle(.secondary) }
             List {
-                ForEach(repos,id:\.self) { repo in
+                ForEach(hot ? app.today.map(\.repo) : repos,id:\.self) { repo in
                     VStack(alignment:.leading,spacing:8) {
                         Button { expand(repo) } label: {
                             Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
                         }.buttonStyle(.plain).disabled(busy)
+                        if hot, let pick = app.today.first(where: { $0.repo == repo }) {
+                            HStack {
+                                Text(pick.reason).foregroundStyle(.secondary).lineLimit(2)
+                                Spacer()
+                                Link("Model card",destination:URL(string:"https://huggingface.co")!.appending(path:repo))
+                                Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
+                            }.padding(.leading)
+                        }
                         if active == repo {
                             ForEach(releases,id:\.self) { release in
                                 HStack {
@@ -268,7 +293,7 @@ struct Discover: View {
                                         Text("\(release.format) · \(sizeLabel(release.bytes)) · \(Hardware.hint(release))").foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Button("Install") { app.enqueue(release) }
+                                    Button(hot ? "Download" : "Install") { app.enqueue(release) }
                                         .disabled(release.bytes > app.available || app.state.models.contains { $0.release == release })
                                 }.padding(.leading)
                             }
@@ -277,7 +302,13 @@ struct Discover: View {
                 }
                 if let next { Button("Load More") { load(next) }.disabled(busy) }
             }
-        }.padding().onAppear { load() }
+        }.padding()
+        .onChange(of:app.state.format) { _,_ in if !busy { active = ""; releases = [] } }
+        .onChange(of:app.state.gpuOnly) { _,_ in if !busy { active = ""; releases = [] } }
+        .onAppear {
+            if !hot { load() }
+            else if app.state.hotFeed.map({ Calendar.current.isDateInToday($0.date) }) != true { app.refreshHot(manual:true) }
+        }
     }
     func load(_ page:String? = nil) {
         guard !busy else { return }

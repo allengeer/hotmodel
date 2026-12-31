@@ -28,41 +28,55 @@ private struct LibraryView: View {
     let snapshot: Snapshot?
 
     var body: some View {
-        let models = snapshot?.entries ?? []
-        let limit = family == .systemLarge ? 8 : 3
-        VStack(alignment: .leading, spacing: 6) {
+        let small = family == .systemSmall
+        let limit = family == .systemLarge ? 8 : 2
+        let models = (snapshot?.entries ?? []).sorted { $0.status == "Update available" && $1.status != "Update available" }
+        let count = models.filter { $0.status == "Update available" }.count
+        let pick = snapshot?.pickDate.map { Calendar.current.isDateInToday($0) } == true && count == 0 ? snapshot?.pick : nil
+        let mint = Color(red:0.53,green:0.91,blue:0.82)
+        let ember = Color(red:1,green:0.53,blue:0.34)
+        VStack(alignment:.leading,spacing:6) {
             HStack {
-                Label("HotModel", systemImage: "cube.fill").font(.headline)
-                Spacer()
-                if let checked = snapshot?.refreshed {
-                    Text(checked, style: .relative).font(.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("Last refresh \(checked.formatted())")
+                Label("HotModel",systemImage:"flame.fill").font(.headline).foregroundStyle(ember)
+                Spacer(minLength:0)
+                if !small, let checked = snapshot?.refreshed {
+                    Text(checked,style:.relative).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Divider()
-            if models.isEmpty {
-                Spacer()
-                Text(snapshot == nil ? "Open HotModel to get started." : "Your model library is empty.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+            Text(count > 0 ? "\(count) update\(count == 1 ? "" : "s")" : "\(models.count) model\(models.count == 1 ? "" : "s")")
+                .font(small ? .title2.bold() : .headline).foregroundStyle(count > 0 ? ember : mint)
+            if !small || pick == nil {
+                ForEach(Array(models.prefix(small ? 1 : limit).indices),id:\.self) { i in
+                    let item = models[i]
+                    HStack(spacing:5) {
+                        Text(item.name.split(separator:"/").last.map(String.init) ?? item.name)
+                            .truncationMode(.middle)
+                        if !small {
+                            Text(item.version).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Spacer(minLength:0)
+                            Text(item.status).foregroundStyle(item.status == "Update available" ? ember : mint).layoutPriority(1)
+                        }
+                    }.lineLimit(1).font(.caption)
+                }
             }
-            ForEach(Array(models.prefix(limit).indices), id: \.self) { index in
-                let item = models[index]
-                HStack(spacing: 6) {
-                    Text(item.name).fontWeight(.medium).truncationMode(.middle)
-                    Text(item.version).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .frame(maxWidth: 66, alignment: .leading)
-                    Spacer(minLength: 0)
-                    Text(item.status).font(.caption.bold()).layoutPriority(1)
-                        .foregroundStyle(item.status == "Update available" ? Color.orange : Color.secondary)
-                }.font(.subheadline).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if models.count > limit {
-                Text("+\(models.count - limit) more in HotModel").font(.caption2).foregroundStyle(.secondary)
+            Spacer(minLength:0)
+            if let pick {
+                Divider()
+                VStack(alignment:.leading,spacing:2) {
+                    Text("HOT TODAY ↗").font(.caption2.bold()).tracking(1).foregroundStyle(ember)
+                    Text(pick).font(.caption.bold()).lineLimit(small ? 2 : 1).truncationMode(.middle)
+                }
+            } else if models.isEmpty {
+                Text("Open HotModel to get started").font(.caption)
+            } else if small, let first = models.first {
+                Text(first.version).font(.caption.monospaced())
+                Text(first.status).font(.caption)
             }
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [.teal.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+        .foregroundStyle(.white)
+        .widgetURL(URL(string:pick == nil ? "hotmodel://library" : "hotmodel://today"))
+        .containerBackground(for:.widget) {
+            LinearGradient(colors:[Color(red:0.06,green:0.18,blue:0.2),Color(red:0.02,green:0.29,blue:0.28)],startPoint:.topLeading,endPoint:.bottomTrailing)
         }
     }
 }
@@ -74,7 +88,7 @@ struct HotModelWidget: Widget {
             LibraryView(snapshot: entry.snapshot)
         }
         .configurationDisplayName("Model library")
-        .description("Check installed versions and available updates.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .description("See installed versions, updates and today’s trending pick.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

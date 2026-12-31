@@ -6,3 +6,4 @@
 *.xcresult
 *.p12
 *.provisionprofile
+/.superloopy/

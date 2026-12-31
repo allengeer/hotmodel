@@ -57,6 +57,7 @@ struct Job: Codable, Identifiable, Equatable {
 }
 
 struct LibraryState: Codable, Equatable {
+    var hotFeed: HotFeed?
     var root: URL?
     var volume: String?
     var rate: Double?

@@ -5,7 +5,7 @@ struct MenuPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Label("HotModel",systemImage:"shippingbox.fill").font(.headline)
+                Label("HotModel",systemImage:"flame.fill").font(.headline)
                 Spacer()
                 Button { app.show("Preferences") } label: { Image(systemName:"gearshape") }.buttonStyle(.plain)
             }
@@ -13,7 +13,17 @@ struct MenuPanel: View {
                 Text(app.checking ? "Checking for updates…" : app.state.lastCheck.map { "Checked " + $0.formatted(.relative(presentation:.named)) } ?? "No successful check yet").foregroundStyle(.secondary)
                 Divider()
                 if app.updates.isEmpty {
-                    Text("No verified updates available")
+                    Text("No verified updates available").foregroundStyle(.secondary)
+                    Button { app.show("Hot Today") } label: {
+                        Label("Hot Today",systemImage:"flame.fill").foregroundStyle(.orange).font(.headline)
+                    }.buttonStyle(.plain)
+                    ForEach(app.today.prefix(3),id:\.repo) { pick in
+                        Button { app.show("Hot Today") } label: {
+                            Text(pick.repo).lineLimit(1).truncationMode(.middle)
+                        }.buttonStyle(.link)
+                    }
+                    if app.loadingHot { Text("Finding trending models…") }
+                    if !app.hotError.isEmpty { Text(app.hotError).font(.caption).lineLimit(2) }
                 } else {
                     ScrollView {
                         ForEach(app.updates) { model in

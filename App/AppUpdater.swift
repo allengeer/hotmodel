@@ -43,13 +43,13 @@ struct GitHubRelease: Decodable, Sendable {
     private var nextCheck = Date.distantPast
     private let current = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
 
-    func check(manual:Bool = false) {
+    func check(manual:Bool = false, completion: (() -> Void)? = nil) {
         guard !busy, manual || Date() >= nextCheck else { return }
         busy = true
         nextCheck = Date().addingTimeInterval(86400)
         if manual { status = "Checking GitHub…" }
         Task {
-            defer { busy = false }
+            defer { busy = false; completion?() }
             do {
                 let endpoint = URL(string:"https://api.github.com/repos/allengeer/hotmodel/releases/latest")!
                 var request = URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)

@@ -38,7 +38,8 @@ Run the package in Installer. On the startup volume, HotModel opens automaticall
 2. Choose whether to start at login. macOS may require approval in System Settings under Login Items. The box in the menu bar opens HotModel. Quitting stops background checks.
 3. Use Discover to search Hugging Face. Set filters before searching. Expand a repository to see supported downloads. GPU fit estimates weight size plus 35% overhead against a conservative memory budget. They cannot confirm runtime operators or context length.
 4. Check Now refreshes inventory and checks managed releases. Update Now offers a separate copy or replacement. Preferences controls the interval, inactivity window and automatic behavior. Automatic downloads are off by default. Replacement requires separate consent.
-5. Add the HotModel widget from the macOS widget gallery. The extension reads a local status snapshot. Registration and shared access depend on the signing environment.
+5. Open **Hot Today** to review trending models. Select **Choose download** to inspect formats, sizes and hardware fit, then **Download** to queue a verified installation.
+6. Add the HotModel widget from the macOS widget gallery. Small, medium and large widgets read a local status snapshot. Click the widget to open today’s picks when featured or the library otherwise. Registration and shared access depend on the signing environment.
 
 ## Reliability and scope
 
@@ -94,3 +95,9 @@ gh workflow run macos.yml --ref "$tag" -f publish=true
 ```
 
 Always calculate the checksum after stapling. Publication requires a valid stapled ticket and a passing Gatekeeper assessment. The release job tests and packages again, verifies the draft installer and publishes only on success. Signing keys remain on the release Mac.
+
+### How Hot Today works
+
+When no app or model update is pending, HotModel checks Hugging Face once per local day. **Refresh** requests a fresh list. The public request sends no token or library inventory. The app considers GGUF and Safetensors repositories among the 100 trending text-generation models. It hides managed and queued repositories and shows up to 12 picks. A new repository is at most 30 days old.
+
+The list prioritizes the highest reported scores for GPQA Diamond, MMLU-Pro and SWE-bench Verified when at least three repositories report the same task. A local high beats a previous observation on this Mac. Scores may be self-reported and evaluation settings can differ. These comparisons cannot establish a global record. Other picks use the Hub trend score as a popularity signal. Picking a model never starts inference or an automatic download.

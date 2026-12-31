@@ -47,8 +47,38 @@ import WidgetKit
         tick()
         if !checking { Task { await scan() } }
     }
+    @Published var loadingHot = false
+    @Published var hotError = ""
+    private var retryHot = Date.distantPast
+    var today: [HotFeed.Pick] {
+        guard let feed = state.hotFeed, Calendar.current.isDateInToday(feed.date) else { return [] }
+        return feed.picks.filter { pick in
+            !state.models.contains { $0.release.repo == pick.repo } &&
+            !state.jobs.contains { $0.release.repo == pick.repo }
+        }
+    }
+    func refreshHot(manual:Bool = false) {
+        guard !loadingHot, state.root != nil, fatal.isEmpty else { return }
+        if !manual {
+            guard !checking, updates.isEmpty, !updater.busy, updater.available == nil,
+                  Date() >= retryHot, state.hotFeed.map({ Calendar.current.isDateInToday($0.date) }) != true else { return }
+        }
+        loadingHot = true
+        hotError = ""
+        Task {
+            defer { loadingHot = false }
+            do {
+                let feed = try await HotFeed.fetch(records:state.hotFeed?.records ?? [:])
+                state.hotFeed = feed
+                save()
+            } catch {
+                retryHot = Date().addingTimeInterval(1800)
+                hotError = "Couldn’t refresh today’s picks. " + error.localizedDescription
+            }
+        }
+    }
     func tick() {
-        updater.check()
+        updater.check { [weak self] in self?.refreshHot() }
         guard let root = state.root, fatal.isEmpty else { return }
         guard online else { available = 0; message = "Reconnect the model volume to continue."; return }
         if !recovered {
@@ -57,13 +87,15 @@ import WidgetKit
         }
         available = Hardware.free(root)
         if Scheduler.due(state), Date() >= retryAfter { check() }
+        refreshHot()
         if !paused { runQueue() }
     }
     func save() {
         do { try store?.save(state) } catch { fatal = error.localizedDescription; return }
         let snapshot = Snapshot(refreshed:state.lastCheck,entries:state.models.filter { !$0.archived }.map {
             .init(name:$0.release.repo,version:String($0.release.revision.prefix(8)),status:$0.status)
-        } + external.map { .init(name:$0.name,version:$0.provider,status:"External") })
+        } + external.map { .init(name:$0.name,version:$0.provider,status:"External") },
+            pick: updates.isEmpty ? today.first?.repo : nil, pickDate:state.hotFeed?.date)
         if (try? snapshot.write()) != nil { WidgetCenter.shared.reloadAllTimelines() }
     }
     func configure(root: URL, rate: Double?, login: Bool) {
@@ -112,7 +144,7 @@ import WidgetKit
         guard !checking, online, fatal.isEmpty else { return }
         checking = true
         Task {
-            defer { checking = false }
+            defer { checking = false; refreshHot() }
             await scan()
             var failed = false
             let token = Credentials.read()

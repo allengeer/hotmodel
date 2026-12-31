@@ -50,17 +50,19 @@ struct Preferences: View {
 }
 
 struct ModelFilters: View {
+    var showTask = true
     @EnvironmentObject var app: Coordinator
     var body: some View {
         Picker("Format",selection:$app.state.format) {
             ForEach(["All","GGUF","MLX","Safetensors"],id:\.self) { Text($0) }
         }
-        Picker("Task",selection:$app.state.task) {
+        if showTask { Picker("Task",selection:$app.state.task) {
             Text("All").tag("")
             Text("Text generation").tag("text-generation")
             Text("Embeddings").tag("feature-extraction")
             Text("Vision").tag("image-text-to-text")
             Text("Speech").tag("automatic-speech-recognition")
+        }
         }
         Toggle("Likely GPU fit",isOn:$app.state.gpuOnly)
     }

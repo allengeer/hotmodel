@@ -6,17 +6,19 @@ import SwiftUI
         MenuBarExtra {
             MenuPanel().environmentObject(delegate.coordinator)
         } label: {
-            StatusIcon().environmentObject(delegate.coordinator)
+            Image(nsImage:StatusIcon.mark).renderingMode(.template).accessibilityLabel("HotModel")
         }.menuBarExtraStyle(.window)
     }
 }
 
-struct StatusIcon: View {
-    @EnvironmentObject var app: Coordinator
-    var body: some View {
-        Image(systemName:app.progress != nil ? "arrow.down.circle" : app.updates.isEmpty ? "shippingbox" : "shippingbox.fill")
-            .accessibilityLabel("HotModel")
-    }
+@MainActor enum StatusIcon {
+    static let mark: NSImage = {
+        let image = Bundle.main.url(forResource:"MenuMark",withExtension:"png")
+            .flatMap(NSImage.init(contentsOf:)) ?? NSImage(systemSymbolName:"flame.fill",accessibilityDescription:"HotModel")!
+        image.size = .init(width:18,height:18)
+        image.isTemplate = true
+        return image
+    }()
 }
 
 @MainActor final class HotModelDelegate: NSObject, NSApplicationDelegate {
@@ -26,6 +28,10 @@ struct StatusIcon: View {
         guard NSClassFromString("XCTestCase") == nil else { return }
         coordinator.start()
         if coordinator.state.root == nil || !coordinator.fatal.isEmpty { coordinator.show() }
+    }
+    func application(_ application:NSApplication, open urls:[URL]) {
+        guard let url = urls.first, url.scheme == "hotmodel" else { return }
+        coordinator.show(url.host == "today" ? "Hot Today" : "Library")
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool {
         coordinator.show()

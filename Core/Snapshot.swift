@@ -3,6 +3,8 @@ import Foundation
 struct Snapshot: Codable {
     var refreshed: Date?
     var entries: [Entry]
+    var pick: String?
+    var pickDate: Date?
     struct Entry: Codable {
         var name: String
         var version: String
