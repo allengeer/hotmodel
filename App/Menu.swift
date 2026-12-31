@@ -99,7 +99,7 @@ struct ApplicationUpdateControls: View {
     var body: some View {
         VStack(alignment:.leading,spacing:6) {
             if updater.usesHomebrew && updater.available != nil {
-                Text("brew update && brew upgrade --cask allengeer/brews/hotmodel").textSelection(.enabled)
+                Text("brew update && brew upgrade --cask cogforce/brews/hotmodel").textSelection(.enabled)
             } else if let release = updater.available {
                 Button("Update HotModel to " + release.tag_name + "…") { confirm = true }
                     .disabled(updater.busy || app.progress != nil)

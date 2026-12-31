@@ -89,7 +89,7 @@ extension StoreTests {
 
 extension StoreTests {
     @MainActor func testAboutPanel() async throws {
-        XCTAssertEqual(AboutHotModel.repository.absoluteString,"https://github.com/allengeer/hotmodel")
+        XCTAssertEqual(AboutHotModel.repository.absoluteString,"https://github.com/cogforce/hotmodel")
         let view = NSHostingView(rootView:AboutHotModel().background(Color(nsColor:.windowBackgroundColor)))
         view.frame = CGRect(origin:.zero,size:view.fittingSize)
         view.layoutSubtreeIfNeeded()

@@ -86,7 +86,7 @@ struct RootView: View {
 }
 
 struct AboutHotModel: View {
-    static let repository = URL(string:"https://github.com/allengeer/hotmodel")!
+    static let repository = URL(string:"https://github.com/cogforce/hotmodel")!
     private static let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
     private static let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
 
@@ -101,7 +101,7 @@ struct AboutHotModel: View {
             Text("Manage local models and check for updates from your Mac’s menu bar.")
                 .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
             Link(destination:Self.repository) {
-                Label("allengeer/hotmodel on GitHub",systemImage:"arrow.up.right.square")
+                Label("cogforce/hotmodel on GitHub",systemImage:"arrow.up.right.square")
             }.help(Self.repository.absoluteString)
             Divider()
             Text("© 2026 Allen Geer · MIT License").font(.caption).foregroundStyle(.secondary)

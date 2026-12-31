@@ -16,7 +16,7 @@ Users can choose model types, filter for GPU compatibility and configure automat
 HotModel monitors free space and flags models after a configurable period of inactivity, initially 90 days. Users can archive or delete flagged models.
 
 ## Affected users and systems
-HotModel manages models for other local inference apps. It supports Hugging Face, Ollama and LM Studio. The repository belongs to allengeer at https://github.com/allengeer/hotmodel.
+HotModel manages models for other local inference apps. It supports Hugging Face, Ollama and LM Studio. The repository belongs to cogforce at https://github.com/cogforce/hotmodel.
 
 ## Constraints
 HotModel does not run inference. Sign the app and installer with the LSO developer account. Provide a native macOS utility, a .pkg installer, first-run setup and launch at login. Initial targets are Apple Silicon, macOS 14 or later, GGUF, MLX and Safetensors. Distinguish catalog availability from the Mac’s ability to run a model.

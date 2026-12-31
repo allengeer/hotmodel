@@ -6,7 +6,7 @@ One of the most useful things you can do is tell me how HotModel handles your mo
 
 If you're looking for a place to start, I'd love help improving setup instructions, recognizing more model layouts, and testing interrupted downloads. If HotModel groups files incorrectly, a small directory tree with sample filenames is especially useful. There's no need to share the model weights.
 
-Found a bug? [Open an issue](https://github.com/allengeer/hotmodel/issues/new) with the steps to reproduce it, what you expected, and what happened. Please remove tokens, private paths, and other personal details from logs and screenshots.
+Found a bug? [Open an issue](https://github.com/cogforce/hotmodel/issues/new) with the steps to reproduce it, what you expected, and what happened. Please remove tokens, private paths, and other personal details from logs and screenshots.
 
 For pull requests, tell me what changed and how you tested it. Link any related issue. The [build instructions](README.md#build) and [verification checklist](Docs/Verification.md) will help you get started. If you're testing replacement, archiving, or deletion, use a disposable library so your working models stay safe.
 

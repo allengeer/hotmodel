@@ -6,7 +6,7 @@ A macOS 14+ menu bar utility for managing local models on Apple Silicon. Use Hot
 
 ## HotModel with and without GPU Pipeline
 
-**HotModel works on its own.** If you use one app to run models, you can keep that setup. [GPU Pipeline](https://github.com/allengeer/gpupipeline) is an optional companion for apps that share a Mac and frequently switch between models.
+**HotModel works on its own.** If you use one app to run models, you can keep that setup. [GPU Pipeline](https://github.com/cogforce/gpupipeline) is an optional companion for apps that share a Mac and frequently switch between models.
 
 | What happens | HotModel alone | HotModel with GPU Pipeline |
 | --- | --- | --- |
@@ -18,19 +18,19 @@ For example, if three requests arrive for models A, B and A, GPU Pipeline may ru
 
 ### Use a HotModel download with GPU Pipeline
 
-Expand the model in **Library** to find its path. In GPU Pipeline’s [configuration](https://github.com/allengeer/gpupipeline#readme), set `path` to the GGUF file for `llama.cpp` or the model directory for `mlx`. Install the matching runtime and connect your client to GPU Pipeline. Installing both apps alone won’t register models or route requests automatically.
+Expand the model in **Library** to find its path. In GPU Pipeline’s [configuration](https://github.com/cogforce/gpupipeline#readme), set `path` to the GGUF file for `llama.cpp` or the model directory for `mlx`. Install the matching runtime and connect your client to GPU Pipeline. Installing both apps alone won’t register models or route requests automatically.
 
 ## Install with Homebrew
 
-Use the [shared Homebrew tap](https://github.com/allengeer/brews) on Apple Silicon with macOS 14 or later.
+Use the [shared Homebrew tap](https://github.com/cogforce/brews) on Apple Silicon with macOS 14 or later.
 
 ```sh
-brew tap allengeer/brews https://github.com/allengeer/brews.git
-brew trust --cask allengeer/brews/hotmodel
-brew install --cask allengeer/brews/hotmodel
+brew tap cogforce/brews https://github.com/cogforce/brews.git
+brew trust --cask cogforce/brews/hotmodel
+brew install --cask cogforce/brews/hotmodel
 ```
 
-Skip the trust command if your Homebrew version doesn’t support it. If you already installed HotModel outside Homebrew, keep using the original installer. For a previous tap, see the [migration guide](https://github.com/allengeer/brews#moving-from-separate-taps).
+Skip the trust command if your Homebrew version doesn’t support it. If you already installed HotModel outside Homebrew, keep using the original installer. For a previous tap, see the [migration guide](https://github.com/cogforce/brews#moving-from-separate-taps).
 
 ### Manage the Homebrew installation
 
@@ -40,10 +40,10 @@ To upgrade, run
 
 ```sh
 brew update
-brew upgrade --cask allengeer/brews/hotmodel
+brew upgrade --cask cogforce/brews/hotmodel
 ```
 
-To uninstall, run `brew uninstall --cask allengeer/brews/hotmodel`. Keep the [shared tap](https://github.com/allengeer/brews) if you use its other casks. [View the cask definition](https://github.com/allengeer/brews/blob/main/Casks/hotmodel.rb).
+To uninstall, run `brew uninstall --cask cogforce/brews/hotmodel`. Keep the [shared tap](https://github.com/cogforce/brews) if you use its other casks. [View the cask definition](https://github.com/cogforce/brews/blob/main/Casks/hotmodel.rb).
 
 ## Get started
 
@@ -91,7 +91,7 @@ Search the library with words in any order. The index includes names, paths, com
 
 ## HotModel releases
 
-[Latest signed installer](https://github.com/allengeer/hotmodel/releases/latest/download/HotModel.pkg) · [Release history](https://github.com/allengeer/hotmodel/releases)
+[Latest signed installer](https://github.com/cogforce/hotmodel/releases/latest/download/HotModel.pkg) · [Release history](https://github.com/cogforce/hotmodel/releases)
 
 HotModel checks GitHub for stable app updates at launch and daily while running. Choose **Check for App Updates** from the menu bar or Preferences to check manually. This is separate from model updates. Pause active model transfers before updating. After confirmation, HotModel checks the GitHub SHA-256 digest and LSO Developer ID Installer signature, extracts the app and verifies its identity, version and Gatekeeper assessment. Direct installs in a writable Applications folder on the startup volume exchange the app bundles and restart. Homebrew users should upgrade through Homebrew.
 

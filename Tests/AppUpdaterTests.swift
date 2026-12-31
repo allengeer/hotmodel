@@ -3,7 +3,7 @@ import XCTest
 
 final class AppUpdaterTests:XCTestCase {
     func testStableVersionsAndProvenance() throws {
-        let url = URL(string:"https://github.com/allengeer/hotmodel/releases/download/v1.10.0/HotModel.pkg")!
+        let url = URL(string:"https://github.com/cogforce/hotmodel/releases/download/v1.10.0/HotModel.pkg")!
         let asset = GitHubRelease.Asset(name:"HotModel.pkg",browser_download_url:url,digest:"sha256:" + String(repeating:"a",count:64))
         let release = GitHubRelease(tag_name:"v1.10.0",draft:false,prerelease:false,assets:[asset])
         XCTAssertEqual(try release.update(current:"1.9.9")?.browser_download_url,url)

@@ -25,7 +25,7 @@ struct GitHubRelease: Decodable, Sendable {
             throw TransferError("Unrecognized release version.")
         }
         guard local.lexicographicallyPrecedes(remote) else { return nil }
-        let expected = "https://github.com/allengeer/hotmodel/releases/download/\(tag_name)/HotModel.pkg"
+        let expected = "https://github.com/cogforce/hotmodel/releases/download/\(tag_name)/HotModel.pkg"
         guard let pkg = assets.first(where: { $0.name == "HotModel.pkg" }),
               pkg.browser_download_url.absoluteString == expected,
               let digest = pkg.digest, digest.hasPrefix("sha256:"), digest.count == 71,
@@ -51,7 +51,7 @@ struct GitHubRelease: Decodable, Sendable {
         Task {
             defer { busy = false; completion?() }
             do {
-                let endpoint = URL(string:"https://api.github.com/repos/allengeer/hotmodel/releases/latest")!
+                let endpoint = URL(string:"https://api.github.com/repos/cogforce/hotmodel/releases/latest")!
                 var request = URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
                 request.setValue("HotModel/" + current,forHTTPHeaderField:"User-Agent")
                 let (data,response) = try await URLSession.shared.data(for:request)
