@@ -47,7 +47,7 @@ Run the package in Installer. On the startup volume, HotModel opens automaticall
 - Downloads pin a commit, check free space, resume after interruptions and verify persisted bytes against upstream SHA-256 or Git blob IDs. These checks establish integrity relative to the provider, not publisher trust. Never execute untrusted model code.
 - Keep the selected volume mounted. Partial transfers live under `.hotmodel-partials`. Removing a queued job can leave partial bytes there. Archive moves a managed directory to `.hotmodel-archive` on the same volume. It does not reclaim space. Moving a model to Trash requires confirmation.
 - Last use comes from available Spotlight metadata, file access observations or Mark Used Today. Reads by other tools can affect estimates. Unknown use never triggers a forgotten warning.
-- Inventory and settings stay on the Mac. Hugging Face receives Hub searches and managed Hub model requests. Choosing Civitai sends searches and download requests to Civitai and loads sample thumbnails from its CDN. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
+- Inventory and settings stay on the Mac. Hugging Face receives Hub searches and managed Hub model requests. Choosing Civitai sends searches and download requests to Civitai. Displaying saved Civitai LoRAs in Library, comparison or stacks can also request version metadata and sample thumbnails from Civitai and its CDN. Local-only LoRAs use adjacent images without online lookup. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
 
 ## Build
 
@@ -106,7 +106,13 @@ Select a star to rate a repository on this Mac. Select the same star again to cl
 
 Expand a repository to read an excerpt when available, or open **Model card** for the publisher’s full description. The excerpt comes from the current main branch. Input and output labels describe the published task. Runtime labels are hints. HotModel caches metadata for managed repositories and keeps local filenames private.
 
+### Compare library models
+
+Select two to four rows and choose **Compare**. Selections persist across searches and filters. Compare sizes, variants, base models, categories, activity and ratings. A dash indicates unavailable data. Choose **Filter** to combine source, format, activity, base and category. Base and category filters require Civitai metadata.
+
 ### Civitai and LoRA stacks
+
+Search stacks by name, member, filename, version or category. Filter by base and category, or sort stacks by size, name or member count. For local files such as `Ink.safetensors`, place `Ink.preview.png` or `Ink.jpg` alongside the weights to show artwork. Missing images use a placeholder. Civitai previews may include mature content.
 
 Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Choose tiles for compact previews or switch to the list for inline details. Click a tile to see versions and downloads. Scroll for more results. Filter loaded models by base, creator, category, tag, version or trigger word. Sort by name, creator, downloads, likes or personal rating. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Search sends `browsinglevel=31` and includes mature results. HotModel checks sample level flags locally against the same mask. Click a thumbnail for a larger view, adjust zoom and scroll to pan. Video examples open as stills. Choose a model type for the remote search or a base to filter loaded results. Expand a model to see more samples, versions, trigger words and file sizes.
 

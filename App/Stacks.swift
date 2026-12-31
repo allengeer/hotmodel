@@ -41,7 +41,7 @@ struct StackButton:View {
 
 struct StackLibrary:View {
     @EnvironmentObject var app:Coordinator
-    @State private var search = ""
+    @State private var query = StackQuery()
     @State private var credentials = false
     @State private var removing:LoRAStack?
     @State private var editing:UUID?
@@ -49,10 +49,8 @@ struct StackLibrary:View {
     @State private var category = ""
     var body:some View {
         let stacks = app.state.stacks ?? []
-        let local = app.external.filter { $0.format == "LoRA" && SearchIndex([$0.name,$0.path]).matches(SearchIndex.tokens(search)) }
-        let groups = Dictionary(grouping:stacks.filter { stack in
-            SearchIndex([stack.name,stack.category,stack.base ?? ""] + stack.members.map(\.repo)).matches(SearchIndex.tokens(search))
-        },by:\.category)
+        let matches = query.apply(stacks)
+        let local = localMatches
         VStack {
             HStack {
                 Button(app.hasCivitKey ? "Civitai key saved" : "Set Civitai key",systemImage:"key") { credentials = true }
@@ -64,33 +62,52 @@ struct StackLibrary:View {
                         .disabled(!FileManager.default.fileExists(atPath:folder.path)).help(folder.path)
                 }
             }.onAppear { app.refreshKeyStatus() }
-            TextField("Find a stack, category, base or LoRA",text:$search).textFieldStyle(.roundedBorder)
-            if stacks.isEmpty && local.isEmpty {
-                ContentUnavailableView("No LoRA stacks",systemImage:"square.stack.3d.up",description:Text("Open Discover → Civitai, expand a LoRA and choose Add to stack."))
+            HStack {
+                TextField("Find stack, LoRA, base, version or filename",text:$query.search).textFieldStyle(.roundedBorder)
+                Menu("Filter",systemImage:"line.3.horizontal.decrease.circle") {
+                    Picker("Base",selection:$query.base) {
+                        Text("All bases").tag("")
+                        ForEach(Set(stacks.compactMap(\.base)).sorted(),id:\.self) { Text($0) }
+                    }
+                    Picker("Category",selection:$query.category) {
+                        Text("All categories").tag("")
+                        ForEach(Set(stacks.map(\.category)).sorted(),id:\.self) { Text($0) }
+                    }
+                }.fixedSize()
+                BrowseSort(order:$query.order,reverse:$query.reverse,choices:["Name","Size","Members"])
+            }
+            HStack {
+                Text("\(matches.count) stacks · \(local.count) local files").font(.caption).foregroundStyle(.secondary)
+                Text([query.base,query.category].filter { !$0.isEmpty }.joined(separator:" · ")).font(.caption.bold())
+                Spacer()
+                if !query.search.isEmpty || !query.base.isEmpty || !query.category.isEmpty {
+                    Button("Reset") { query = StackQuery() }
+                }
+            }
+            if matches.isEmpty && local.isEmpty {
+                ContentUnavailableView("No matching LoRAs",systemImage:"square.stack.3d.up",description:Text("Clear filters or choose Add to stack in Discover → Civitai."))
             } else {
-                List {
-                    if !local.isEmpty {
-                        Section("Local LoRAs · loras") {
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:14) {
+                        ForEach(matches) { stack in
+                            stackView(stack).padding(14).background(.background,in:RoundedRectangle(cornerRadius:14))
+                        }
+                        if !local.isEmpty {
+                            Text("Local LoRAs").font(.headline)
                             ForEach(local,id:\.path) { item in
                                 HStack {
-                                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                                    ModelArtwork(file:nil,path:item.path)
+                                    Text(item.displayName).lineLimit(2).help(item.path)
                                     Spacer()
                                     if let bytes = item.bytes { Text(sizeLabel(bytes)) }
                                     Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)]) }
-                                }
+                                }.padding(8).background(.background,in:RoundedRectangle(cornerRadius:12))
                             }
                         }
-                    }
-                    ForEach(groups.keys.sorted(),id:\.self) { category in
-                        Section(category) {
-                            ForEach(groups[category] ?? []) { stack in
-                                stackView(stack)
-                            }
-                        }
-                    }
+                    }.padding(4)
                 }
             }
-        }.padding()
+        }.padding().buttonStyle(BrandButton())
         .alert("Edit stack",isPresented:Binding(get:{ editing != nil },set:{ if !$0 { editing = nil } }),presenting:editing) { id in
             TextField("Stack name",text:$name)
             TextField("Category",text:$category)
@@ -107,12 +124,26 @@ struct StackLibrary:View {
             Button("Cancel",role:.cancel) {}
         } message: { _ in Text("Downloaded files and queued downloads stay in the library.") }
     }
+    var localMatches:[LocalItem] {
+        guard query.base.isEmpty && query.category.isEmpty else { return [] }
+        let terms = SearchIndex.tokens(query.search)
+        return app.external.filter { $0.format == "LoRA" && SearchIndex([$0.name,$0.path]).matches(terms) }
+            .sorted { a,b in
+                let left = query.reverse ? b : a
+                let right = query.reverse ? a : b
+                if query.order == "Size", left.bytes != right.bytes { return (left.bytes ?? -1) > (right.bytes ?? -1) }
+                return left.displayName.localizedStandardCompare(right.displayName) == .orderedAscending
+            }
+    }
     func stackView(_ stack:LoRAStack) -> some View {
         let pending = stack.members.filter { !app.state.containsCivit($0) }
         return VStack(alignment:.leading,spacing:9) {
             HStack {
-                Text(stack.name).font(.headline)
-                Text(stack.base ?? "").foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:4) {
+                    Text(stack.name).font(.headline)
+                    Text([stack.category,stack.base ?? "",sizeLabel(stack.totalBytes)].joined(separator:" · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button(pending.isEmpty ? "All in library or queue" : "Download stack · " + sizeLabel(pending.reduce(0){ $0 + $1.bytes })) {
                     app.queueCivit(stack.members)
@@ -124,20 +155,34 @@ struct StackLibrary:View {
                 }.labelStyle(.iconOnly)
                 Button("Remove",systemImage:"trash") { removing = stack }.labelStyle(.iconOnly)
             }
-            ForEach(stack.members,id:\.self) { member in
-                HStack {
-                    if let file = member.civit { Link(member.repo,destination:file.card).lineLimit(1) }
-                    Spacer()
-                    Text(member.variant).lineLimit(1)
-                    Text(sizeLabel(member.bytes))
-                    if app.state.containsCivit(member) { Image(systemName:"checkmark.circle").foregroundStyle(.teal) }
-                    Button("Remove from stack",systemImage:"minus.circle") {
-                        if let i = app.state.stacks?.firstIndex(where:{ $0.id == stack.id }) {
-                            app.state.stacks?[i].members.removeAll { $0 == member }
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:148),spacing:12)],spacing:12) {
+                ForEach(stack.members,id:\.self) { member in
+                    VStack(alignment:.leading,spacing:5) {
+                        if let file = member.civit {
+                            Link(destination:file.card) {
+                                VStack(alignment:.leading,spacing:7) {
+                                    ModelArtwork(file:file,side:128)
+                                    Text(member.displayName).font(.callout.bold()).lineLimit(1)
+                                }
+                            }.buttonStyle(.plain).help(member.displayName)
                         }
-                    }.labelStyle(.iconOnly).disabled(stack.members.count == 1)
-                }.font(.caption)
+                        Text(member.variant).lineLimit(1).foregroundStyle(.secondary)
+                        HStack {
+                            Text(sizeLabel(member.bytes))
+                            if app.state.containsCivit(member) {
+                                Image(systemName:"checkmark.circle.fill").foregroundStyle(.teal).help("In library or queue")
+                            }
+                            Spacer()
+                            Button("Remove from stack",systemImage:"minus") {
+                                if let i = app.state.stacks?.firstIndex(where:{ $0.id == stack.id }) {
+                                    app.state.stacks?[i].members.removeAll { $0 == member }
+                                }
+                            }.labelStyle(.iconOnly).disabled(stack.members.count == 1)
+                        }
+                    }.font(.caption).frame(width:128).padding(9)
+                        .background(.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:12))
+                }
             }
-        }.padding(.vertical,8)
+        }
     }
 }

@@ -103,6 +103,7 @@ struct ModelEntry: Identifiable {
     let profile: ModelProfile?
     let rating: Int
     let index: SearchIndex
+    var displayName:String { managed?.release.displayName ?? item.displayName }
     var ratingKey: String { managed?.release.repo ?? "local:" + item.path }
     var id:String { managed?.id.uuidString ?? item.path }
     init(_ item:LocalItem, state:LibraryState, managed:Installed? = nil) {
@@ -111,7 +112,7 @@ struct ModelEntry: Identifiable {
         profile = managed.flatMap { state.profiles?[$0.release.repo] }
         rating = state.rating(managed?.release.repo ?? "local:" + item.path)
         let fields = [item.name,item.path,item.provider,item.format ?? "",managed?.release.variant ?? ""]
-        let civit = managed?.release.civit.map { [$0.category,$0.base] } ?? []
+        let civit = managed?.release.civit.map { [$0.category,$0.base,$0.filename] } ?? []
         index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []) + civit)
         let key = managed?.id.uuidString ?? item.path
         frequency = item.lastUsed == nil ? nil : state.activeDays(key,last:item.lastUsed).count
@@ -124,6 +125,8 @@ struct ModelQuery: Equatable {
     var format = ""
     var source = ""
     var usage = ""
+    var base = ""
+    var category = ""
     var order = "Name"
     var reverse = false
     func apply(_ entries:[ModelEntry]) -> [ModelEntry] {
@@ -132,6 +135,8 @@ struct ModelQuery: Equatable {
             let item = row.item
             guard format.isEmpty || item.format == format,
                   source.isEmpty || item.provider == source,
+                  base.isEmpty || row.managed?.release.civit?.base == base,
+                  category.isEmpty || row.managed?.release.civit?.category == category,
                   row.index.matches(terms) else { return false }
             switch usage {
             case "Forgotten": return row.forgotten
@@ -157,7 +162,7 @@ struct ModelQuery: Equatable {
             default: result = nil
             }
             if let result { return result }
-            let name = a.item.name.localizedStandardCompare(b.item.name)
+            let name = a.displayName.localizedStandardCompare(b.displayName)
             if name == .orderedSame { return a.id < b.id }
             return order == "Name" && reverse ? name == .orderedDescending : name == .orderedAscending
         }

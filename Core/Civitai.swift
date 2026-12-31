@@ -196,3 +196,47 @@ enum Civitai {
         return try JSONDecoder().decode(Page.self,from:data)
     }
 }
+
+extension Release {
+    var displayName:String {
+        guard let civit else { return repo }
+        let suffix = " · Civitai #\(civit.modelID)"
+        return repo.hasSuffix(suffix) ? String(repo.dropLast(suffix.count)) : repo
+    }
+}
+
+extension LocalItem {
+    var displayName:String {
+        guard format == "LoRA", name.lowercased().hasSuffix(".safetensors") else { return name }
+        return String(name.dropLast(".safetensors".count))
+    }
+}
+
+struct StackQuery {
+    var search = ""
+    var base = ""
+    var category = ""
+    var order = "Name"
+    var reverse = false
+
+    func apply(_ stacks:[LoRAStack]) -> [LoRAStack] {
+        let terms = SearchIndex.tokens(search)
+        return stacks.filter { stack in
+            guard base.isEmpty || stack.base == base, category.isEmpty || stack.category == category else { return false }
+            let fields = stack.members.flatMap { [$0.repo,$0.variant,$0.civit?.filename ?? "",$0.civit?.category ?? ""] }
+            return SearchIndex([stack.name,stack.category,stack.base ?? ""] + fields).matches(terms)
+        }.sorted { a,b in
+            let left = reverse ? b : a
+            let right = reverse ? a : b
+            switch order {
+            case "Size" where left.totalBytes != right.totalBytes: return left.totalBytes > right.totalBytes
+            case "Members" where left.members.count != right.members.count: return left.members.count > right.members.count
+            default: return left.name.localizedStandardCompare(right.name) == .orderedAscending
+            }
+        }
+    }
+}
+
+extension LoRAStack {
+    var totalBytes:Int64 { members.reduce(0) { $0 + $1.bytes } }
+}

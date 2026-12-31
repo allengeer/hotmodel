@@ -77,6 +77,8 @@ struct BrandMark: View {
 struct ModelList: View {
     @EnvironmentObject var app:Coordinator
     @State private var query = ModelQuery()
+    @State private var selected = Set<String>()
+    @State private var comparing = false
     let items:[ModelEntry]
     var compact = false
     var body: some View {
@@ -94,7 +96,7 @@ struct ModelList: View {
                 }
             }.foregroundStyle(.white).padding(compact ? 9 : 14).background(sea)
             HStack(spacing:8) {
-                TextField("Find a model",text:$query.search).textFieldStyle(.roundedBorder)
+                TextField("Find model, base, category or file",text:$query.search).textFieldStyle(.roundedBorder)
                 Menu {
                     Picker("Format",selection:$query.format) {
                         Text("All formats").tag("")
@@ -104,6 +106,17 @@ struct ModelList: View {
                         Text("All sources").tag("")
                         ForEach(Set(items.map { $0.item.provider }).sorted(),id:\.self) { Text($0).tag($0) }
                     }
+                    let files = items.compactMap { $0.managed?.release.civit }
+                    if !files.isEmpty {
+                        Picker("Base",selection:$query.base) {
+                            Text("All bases").tag("")
+                            ForEach(Set(files.map(\.base)).filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0) }
+                        }
+                        Picker("Category",selection:$query.category) {
+                            Text("All categories").tag("")
+                            ForEach(Set(files.map(\.category)).sorted(),id:\.self) { Text($0) }
+                        }
+                    }
                     Picker("Activity",selection:$query.usage) {
                         Text("All activity").tag("")
                         ForEach(["Active this month","Forgotten","Unknown use"],id:\.self) { Text($0).tag($0) }
@@ -111,7 +124,7 @@ struct ModelList: View {
                     Divider()
                     Button("Reset All") { query = ModelQuery() }
                 } label: {
-                    Label("Filter",systemImage:[query.source,query.format,query.usage].allSatisfy(\.isEmpty) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    Label("Filter",systemImage:[query.source,query.format,query.usage,query.base,query.category].allSatisfy(\.isEmpty) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 }.fixedSize()
                 Picker("Sort by",selection:$query.order) {
                     ForEach(["Name","Size","Last use","Frequency","Rating","Downloads","Likes"],id:\.self) { Text($0).tag($0) }
@@ -119,8 +132,17 @@ struct ModelList: View {
                 Button { query.reverse.toggle() } label: {
                     Image(systemName:(query.order == "Name") != query.reverse ? "arrow.up" : "arrow.down")
                 }.help("Reverse sort order")
-            }.padding(8)
-            let filters = [query.source,query.format,query.usage].filter { !$0.isEmpty }
+            }.buttonStyle(BrandButton()).padding(8)
+            if !compact && !selected.isEmpty {
+                HStack {
+                    Text("\(selected.count) of 4 selected").font(.callout)
+                    Spacer()
+                    Button("Clear selection") { selected.removeAll() }.buttonStyle(.plain)
+                    Button("Compare",systemImage:"rectangle.split.2x1") { comparing = true }
+                        .buttonStyle(BrandButton()).disabled(selected.count < 2)
+                }.padding(.horizontal,12).padding(.bottom,8)
+            }
+            let filters = [query.source,query.format,query.usage,query.base,query.category].filter { !$0.isEmpty }
             if !filters.isEmpty {
                 HStack {
                     Text(filters.joined(separator:" · ")).font(.caption)
@@ -132,7 +154,17 @@ struct ModelList: View {
             ScrollView {
                 LazyVStack(spacing:0) {
                     ForEach(rows) { row in
-                        InventoryRow(row:row,compact:compact)
+                        HStack(spacing:0) {
+                            if !compact {
+                                Toggle("Select \(row.displayName) for comparison",isOn:Binding(
+                                    get:{ selected.contains(row.id) },
+                                    set:{ if $0 { selected.insert(row.id) } else { selected.remove(row.id) } }
+                                )).toggleStyle(.checkbox).labelsHidden().padding(.leading,12)
+                                .help("Select up to four models to compare")
+                                .disabled(selected.count >= 4 && !selected.contains(row.id))
+                            }
+                            InventoryRow(row:row,compact:compact)
+                        }
                         Divider().padding(.leading,12)
                     }
                 }
@@ -156,6 +188,10 @@ struct ModelList: View {
             .clipShape(RoundedRectangle(cornerRadius:12))
             .overlay(RoundedRectangle(cornerRadius:12).stroke(.secondary.opacity(0.17)))
             .padding(compact ? 0 : 14)
+            .onChange(of:items.map(\.id)) { _,ids in selected.formIntersection(ids) }
+            .sheet(isPresented:$comparing) {
+                LibraryComparison(rows:items.filter { selected.contains($0.id) })
+            }
     }
 }
 
@@ -173,11 +209,15 @@ struct InventoryRow: View {
             HStack(spacing:9) {
                 Button { expanded.toggle() } label: {
                     Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width:12)
-                }.buttonStyle(.plain).accessibilityLabel("Show files for " + item.name)
-                Image(systemName:item.parts.count > 1 ? "square.stack.3d.up.fill" : "cube.fill")
+                }.buttonStyle(.plain).accessibilityLabel("Show files for " + row.displayName)
+                if item.format == "LoRA" {
+                    ModelArtwork(file:row.managed?.release.civit,path:item.parts.first ?? item.path)
+                } else {
+                    Image(systemName:item.parts.count > 1 ? "square.stack.3d.up.fill" : "cube.fill")
                     .foregroundStyle(accent).frame(width:30,height:30).background(accent.opacity(0.1),in:RoundedRectangle(cornerRadius:8))
+                }
                 VStack(alignment:.leading,spacing:3) {
-                    Text(item.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(row.displayName).font(.headline).lineLimit(1).truncationMode(.middle)
                     Text(subtitle).font(.caption).lineLimit(1).foregroundStyle(accent)
                 }.help(item.path)
                 Spacer(minLength:2)
@@ -228,7 +268,10 @@ struct InventoryRow: View {
         var fields = [item.provider]
         if let format = item.format { fields.append(format) }
         if item.parts.count > 1 { fields.append("\(item.parts.count) files") }
-        if let model = row.managed { fields += [model.release.variant,String(model.release.revision.prefix(8))] }
+        if let release = row.managed?.release {
+            fields.append(release.variant)
+            if release.civit == nil { fields.append(String(release.revision.prefix(8))) }
+        }
         return fields.joined(separator:" · ")
     }
     @ViewBuilder var actions:some View {

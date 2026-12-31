@@ -19,6 +19,23 @@ final class CivitTests:XCTestCase {
         return try XCTUnwrap(model.modelVersions.first?.release(model))
     }
 
+    func testStackBrowsingAndLibraryFilters() throws {
+        let first = try release(1)
+        let second = try release(2)
+        let a = LoRAStack(name:"Ink",category:"Art",members:[first])
+        let b = LoRAStack(name:"Wash",category:"Paint",members:[first,second])
+        XCTAssertEqual(first.displayName,"Ink")
+        XCTAssertTrue(first.repo.contains("Civitai #1"))
+        XCTAssertEqual(StackQuery(search:"style v1",base:"SDXL",category:"Art").apply([a,b]),[a])
+        XCTAssertEqual(StackQuery(order:"Members").apply([a,b]),[b,a])
+        XCTAssertEqual(StackQuery(order:"Size",reverse:true).apply([b,a]),[a,b])
+        let local = LocalItem(name:"Ink.safetensors",path:"/ink",provider:"Local",format:"LoRA")
+        XCTAssertEqual(local.displayName,"Ink")
+        let row = ModelEntry(local,state:LibraryState(),managed:Installed(release:first,folder:URL(fileURLWithPath:"/ink")))
+        XCTAssertEqual(ModelQuery(search:"style",base:"SDXL",category:"Style").apply([row]).count,1)
+        XCTAssertTrue(ModelQuery(base:"Flux").apply([row]).isEmpty)
+    }
+
     func testStackQueueAndPersistence() throws {
         var stack = LoRAStack(name:"Drawing",category:"Style")
         let a = try release(1), b = try release(2)
