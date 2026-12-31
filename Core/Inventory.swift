@@ -71,13 +71,16 @@ enum Inventory {
             let stem = suffix.map { String(name[..<$0.lowerBound]) } ?? file.deletingPathExtension().lastPathComponent
             let bundle = ext == "safetensors" && stem.lowercased() == "model" &&
                 ["config.json","model.safetensors.index.json"].contains { fm.fileExists(atPath:directory.appending(path:$0).path) }
-            // A pipeline manifest identifies a single model split across component folders.
+            // Only child components belong to a pipeline. Its root can also hold
+            // standalone checkpoints, including one named model.safetensors.
             let parent = directory.deletingLastPathComponent()
-            let candidates = directory.standardizedFileURL == root || directory.path == root.path ? [directory] : [directory,parent]
-            let pipeline = candidates.first { candidate in
-                fm.fileExists(atPath:candidate.appending(path:"model_index.json").path)
-            }
-            let group = pipeline ?? (bundle ? directory : nil)
+            let atManifest = fm.fileExists(atPath:directory.appending(path:"model_index.json").path)
+            let inComponent = walker.level > 1 && !atManifest &&
+                fm.fileExists(atPath:parent.appending(path:"model_index.json").path)
+            let pipeline = inComponent ? parent : nil
+            let standalone = suffix == nil && (atManifest ||
+                fm.fileExists(atPath:directory.appending(path:"model.safetensors.index.json").path))
+            let group = pipeline ?? (bundle && !atManifest && !standalone ? directory : nil)
             let key = group?.path ?? (directory.path + "/" + stem + (suffix == nil ? "." : ".shards.") + ext)
             let location = group ?? file
             let title = group?.lastPathComponent ?? (suffix == nil ? name : stem + "." + ext)

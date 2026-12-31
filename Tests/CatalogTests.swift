@@ -82,3 +82,60 @@ final class CatalogTests: XCTestCase {
         XCTAssertFalse(items.contains { $0.name == "skipped.gguf" })
     }
 }
+
+extension CatalogTests {
+    func testRootCheckpointsAreIndependentOfComponentsAndMissingShards() throws {
+        let data = fixture(names:["model_index.json","full-fp16.safetensors","full-fp8.safetensors",
+                                  "model-00001-of-00002.safetensors","vae/weights.safetensors","unet/weights.safetensors"])
+        XCTAssertEqual(Set(data.bundles.map(\.release.variant)),["full-fp16.safetensors","full-fp8.safetensors","vae","unet"])
+        let full = try XCTUnwrap(data.bundles.first { $0.release.variant == "full-fp8.safetensors" })
+        XCTAssertEqual(full.release.bytes,20)
+        XCTAssertEqual(try Catalog.artifacts(full.release,model:data).map(\.path),["full-fp8.safetensors"])
+    }
+
+    func testRootShardsAndLegacyQueue() throws {
+        let data = fixture(names:["single.safetensors","model-00001-of-00002.safetensors",
+                                  "model-00002-of-00002.safetensors","model.safetensors.index.json","config.json"])
+        XCTAssertEqual(data.bundles.count,2)
+        let split = try XCTUnwrap(data.bundles.first { $0.release.variant == "model (sharded)" })
+        XCTAssertEqual(split.files.count,4)
+        let old = Release(repo:data.id,revision:data.sha,variant:"Default",format:"Safetensors",bytes:100)
+        XCTAssertEqual(try Catalog.artifacts(old,model:data).count,5)
+        XCTAssertEqual(fixture(names:["model.safetensors","config.json"]).bundles.first?.release.variant,"Default")
+    }
+
+    func testLocalPipelineAndRootCheckpoint() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path:UUID().uuidString)
+        defer { try? fm.removeItem(at:root) }
+        let repo = root.appending(path:"Project")
+        try fm.createDirectory(at:repo.appending(path:"vae"),withIntermediateDirectories:true)
+        for path in ["model_index.json","config.json","model.safetensors","full.safetensors","vae/weights.safetensors"] {
+            try Data([1,2]).write(to:repo.appending(path:path))
+        }
+        for folder in [repo,root] {
+            let rows = Inventory.files(at:folder,provider:"Local")
+            XCTAssertEqual(Set(rows.map(\.name)),["model.safetensors","full.safetensors","Project"])
+            XCTAssertEqual(rows.first { $0.format == "Pipeline" }?.bytes,2)
+            XCTAssertEqual(rows.compactMap(\.bytes).reduce(0,+),6)
+        }
+    }
+}
+
+extension CatalogTests {
+    func testLegacyUpdatesUseFilenameAndNeverNarrowBundles() throws {
+        let old = fixture(names:["full.safetensors","model_index.json"])
+        let installed = Release(repo:old.id,revision:old.sha,variant:"Default",format:"Safetensors",bytes:40)
+        let head = fixture("b",names:["full.safetensors","other.safetensors"],hash:"b")
+        XCTAssertEqual(try Updates.candidate(installed,previous:old,head:head)?.variant,"full.safetensors")
+        let multi = fixture(names:["full.safetensors","other.safetensors"])
+        XCTAssertThrowsError(try Updates.candidate(installed,previous:multi,head:fixture("b",hash:"b")))
+    }
+
+    func testNamedRootBesideComponentsWithoutManifest() throws {
+        let model = fixture(names:["model.safetensors","vae/diffusion_pytorch_model.safetensors","unet/weights.safetensors"])
+        XCTAssertEqual(Set(model.bundles.map(\.release.variant)),["model.safetensors","vae","unet"])
+        let mixed = fixture(names:["full.safetensors","part_1_of_3.safetensors"])
+        XCTAssertEqual(mixed.bundles.map(\.release.variant),["full.safetensors"])
+    }
+}

@@ -21,11 +21,22 @@ enum Updates {
 
     static func candidate(_ installed: Release, previous: Catalog.Model, head: Catalog.Model) throws -> Release? {
         guard previous.id == installed.repo, previous.sha == installed.revision,
-              head.id == previous.id, let base = lineage(previous), lineage(head) == base,
-              let next = head.bundles.first(where: {
-                $0.release.format == installed.format && $0.release.variant == installed.variant
-              })?.release else { throw HubError.review }
+              head.id == previous.id, let base = lineage(previous), lineage(head) == base else { throw HubError.review }
         let oldFiles = try Catalog.artifacts(installed, model: previous)
+        var variant = installed.variant
+        if variant == "Default" {
+            // Follow an old single-file installation by exact filename. Never
+            // replace a legacy multi-checkpoint bundle with just one alternative.
+            let oldWeights = oldFiles.filter { $0.path.lowercased().hasSuffix(".safetensors") }
+            if oldWeights.count == 1, head.bundles.contains(where:{ $0.release.variant == oldWeights[0].path }) {
+                variant = oldWeights[0].path
+            } else if !previous.bundles.contains(where:{ $0.release == installed }) {
+                throw HubError.review
+            }
+        }
+        guard let next = head.bundles.first(where: {
+            $0.release.format == installed.format && $0.release.variant == variant
+        })?.release else { throw HubError.review }
         let newFiles = try Catalog.artifacts(next, model: head)
         func weights(_ files: [Artifact]) -> [String] {
             files.filter {

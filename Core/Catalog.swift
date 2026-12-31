@@ -38,7 +38,16 @@ enum Catalog {
         let library_name: String?
         let siblings: [File]
 
-        var bundles: [(release: Release, files: [File])] {
+        var bundles: [(release: Release, files: [File])] { makeBundles(legacy:false) }
+
+        // Existing queued jobs pin the old Default bundle by revision and size.
+        func bundle(for release:Release) -> [File]? {
+            if let match = bundles.first(where:{ $0.release == release }) { return match.files }
+            guard release.variant == "Default" else { return nil }
+            return makeBundles(legacy:true).first(where:{ $0.release == release })?.files
+        }
+
+        private func makeBundles(legacy:Bool) -> [(release:Release,files:[File])] {
             var groups: [String: [File]] = [:]
             var weights: [String: [File]] = [:]
             var extras: [String: [File]] = [:]
@@ -48,7 +57,7 @@ enum Catalog {
                 let folder = (path as NSString).deletingLastPathComponent
                 let name = (path as NSString).lastPathComponent.lowercased()
                 if name.hasSuffix(".gguf"), !name.hasPrefix("mmproj") {
-                    let key = path.replacingOccurrences(of: #"-\d{5}-of-\d{5}\.gguf$"#,
+                    let key = path.replacingOccurrences(of: #"(?i)[-_]\d+[-_]of[-_]\d+\.gguf$"#,
                                                        with: ".gguf", options: .regularExpression)
                     groups[key, default: []].append(file)
                 } else if name.hasSuffix(".safetensors") {
@@ -70,8 +79,33 @@ enum Catalog {
                                 files.sorted { $0.rfilename < $1.rfilename }))
             }
             for (key, files) in groups where Self.complete(files) { add(files, key, "GGUF") }
-            for (folder, files) in weights where Self.complete(files) {
-                add(files + (extras[folder] ?? []), folder.isEmpty ? "Default" : folder, mlx ? "MLX" : "Safetensors")
+            let format = mlx ? "MLX" : "Safetensors"
+            for (folder, files) in weights {
+                let sidecars = extras[folder] ?? []
+                if !folder.isEmpty || legacy {
+                    if Self.complete(files) { add(files + sidecars, folder.isEmpty ? "Default" : folder, format) }
+                    continue
+                }
+                // Pipeline manifests describe child directories. Root checkpoints are alternatives.
+                let pipeline = sidecars.contains { $0.rfilename == "model_index.json" } ||
+                    weights.keys.contains { ["unet","vae","transformer","text_encoder"].contains($0) }
+                let sets = Dictionary(grouping:files) { file in
+                    file.rfilename.replacingOccurrences(of: #"(?i)[-_]\d+[-_]of[-_]\d+\.safetensors$"#,
+                                                        with:"",options:.regularExpression)
+                }
+                for (key, parts) in sets where Self.complete(parts) {
+                    let split = key != parts[0].rfilename
+                    let canonical = key.lowercased() == (split ? "model" : "model.safetensors")
+                    if !pipeline && (canonical || mlx) && sets.count == 1 {
+                        add(parts + sidecars,"Default",format)
+                    } else {
+                        let name = split ? key + " (sharded)" : key
+                        let support = !pipeline && (canonical || mlx || sidecars.contains { $0.rfilename == "config.json" })
+                            ? sidecars.filter { !$0.rfilename.hasSuffix(".safetensors.index.json") || (split && $0.rfilename == key + ".safetensors.index.json") }
+                            : []
+                        add(parts + support,name,format)
+                    }
+                }
             }
             return results.sorted { $0.0.variant < $1.0.variant }
         }
@@ -82,10 +116,10 @@ enum Catalog {
             var counts: [String: Int] = [:]
             for file in files {
                 let path = file.rfilename
-                guard let range = path.range(of: #"-\d{5}-of-\d{5}\.(gguf|safetensors)$"#, options: .regularExpression)
+                guard let range = path.range(of: #"(?i)[-_]\d+[-_]of[-_]\d+\.(gguf|safetensors)$"#, options: .regularExpression)
                 else { continue }
-                let fields = path[range].split(separator: "-")
-                guard let i = Int(fields[0]), let n = Int(fields[2].prefix(5)), i > 0, i <= n else { return false }
+                let fields = path[range].split { $0 == "-" || $0 == "_" || $0 == "." }
+                guard let i = Int(fields[0]), let n = Int(fields[2]), i > 0, i <= n else { return false }
                 let prefix = String(path[..<range.lowerBound])
                 if let count = counts[prefix], count != n { return false }
                 sets[prefix, default: []].insert(i)
@@ -173,10 +207,10 @@ enum Catalog {
     }
 
     static func artifacts(_ release: Release, model: Model) throws -> [Artifact] {
-        guard let bundle = model.bundles.first(where: { $0.release == release }) else { throw HubError.invalid }
+        guard let files = model.bundle(for:release) else { throw HubError.invalid }
         let base = URL(string: "https://huggingface.co")!.appending(path: release.repo)
             .appending(path: "resolve/" + release.revision)
-        return try bundle.files.map { file in
+        return try files.map { file in
             guard let digest = file.fingerprint, let size = file.size else { throw HubError.missingDigest(file.rfilename) }
             return Artifact(path: file.rfilename, url: base.appending(path: file.rfilename), size: size, sha256: digest)
         }

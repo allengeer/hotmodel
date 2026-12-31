@@ -98,6 +98,8 @@ Always calculate the checksum after stapling. Publication requires a valid stapl
 
 ### Model details
 
+Discover lists standalone SafeTensors checkpoints at a repository’s root by filename alongside component folders. Choose the checkpoint for a single-file download. A local pipeline groups its component folders while root checkpoints remain separate. Complete numbered shard sets stay together.
+
 In Discover, search Hugging Face first. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Load more pages to widen the search. Hot Today supports the same local filter. Sort by downloads, likes, trend score or personal rating.
 
 Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
