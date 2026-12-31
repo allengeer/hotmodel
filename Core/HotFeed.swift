@@ -4,21 +4,28 @@ struct HotFeed: Codable, Equatable {
     struct Pick: Codable, Equatable {
         let repo: String
         let reason: String
+        var profile: ModelProfile?
     }
     let date: Date
     let picks: [Pick]
 
     var records: [String:Double]?
 
-    struct Candidate: Decodable {
+    struct Candidate: Codable, Equatable {
+        let likes: Int?
+        let downloads: Int?
+        let pipeline_tag: String?
+        let library_name: String?
+        struct Weights: Codable, Equatable { let total: Int64? }
+        let safetensors: Weights?
         let id: String
         let trendingScore: Double?
         let createdAt: String?
         let tags: [String]?
-        let evalResults: [Evaluation]?
-        struct Evaluation: Decodable {
-            struct Score: Decodable {
-                struct Dataset: Decodable { let id: String; let task_id: String? }
+        var evalResults: [Evaluation]?
+        struct Evaluation: Codable, Equatable {
+            struct Score: Codable, Equatable {
+                struct Dataset: Codable, Equatable { let id: String; let task_id: String? }
                 let dataset: Dataset
                 let value: Double
             }
@@ -35,7 +42,7 @@ struct HotFeed: Codable, Equatable {
         let url = URL(string:"https://huggingface.co/api/models")!.appending(queryItems: [
             .init(name:"pipeline_tag",value:"text-generation"), .init(name:"sort",value:"trendingScore"),
             .init(name:"direction",value:"-1"), .init(name:"limit",value:"100")
-        ] + ["trendingScore","createdAt","tags","evalResults"].map { .init(name:"expand[]",value:$0) })
+        ] + (ModelProfile.fields + ["createdAt","evalResults"]).map { .init(name:"expand[]",value:$0) })
         let (rows,_) = try await Catalog.fetch([Candidate].self,url:url,token:nil)
         return rank(rows, now:Date(), records:records)
     }
@@ -84,7 +91,7 @@ struct HotFeed: Codable, Equatable {
             if let lead = leaders[model.id] { reason = lead }
             else if let score = model.trendingScore, score > 0 { reason = "Hugging Face trend score · \(score.formatted(.number.precision(.fractionLength(0...2))))" }
             else { continue }
-            picks.append(Pick(repo:model.id,reason:(fresh ? "New · " : "") + reason))
+            picks.append(Pick(repo:model.id,reason:(fresh ? "New · " : "") + reason,profile:model.summaryOnly))
             if picks.count == 12 { break }
         }
         return HotFeed(date:now,picks:picks,records:highs)

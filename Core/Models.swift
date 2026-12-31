@@ -57,6 +57,8 @@ struct Job: Codable, Identifiable, Equatable {
 }
 
 struct LibraryState: Codable, Equatable {
+    var ratings: [String:Int]?
+    var profiles: [String:ModelProfile]?
     var hotFeed: HotFeed?
     var root: URL?
     var volume: String?
@@ -95,10 +97,18 @@ struct ModelEntry: Identifiable {
     let managed: Installed?
     let frequency: Int?
     let forgotten: Bool
+    let profile: ModelProfile?
+    let rating: Int
+    let index: SearchIndex
+    var ratingKey: String { managed?.release.repo ?? "local:" + item.path }
     var id:String { managed?.id.uuidString ?? item.path }
     init(_ item:LocalItem, state:LibraryState, managed:Installed? = nil) {
         self.item = item
         self.managed = managed
+        profile = managed.flatMap { state.profiles?[$0.release.repo] }
+        rating = state.rating(managed?.release.repo ?? "local:" + item.path)
+        let fields = [item.name,item.path,item.provider,item.format ?? "",managed?.release.variant ?? ""]
+        index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []))
         let key = managed?.id.uuidString ?? item.path
         frequency = item.lastUsed == nil ? nil : state.activeDays(key,last:item.lastUsed).count
         forgotten = Scheduler.forgotten(item.lastUsed,days:state.days)
@@ -113,11 +123,12 @@ struct ModelQuery: Equatable {
     var order = "Name"
     var reverse = false
     func apply(_ entries:[ModelEntry]) -> [ModelEntry] {
+        let terms = SearchIndex.tokens(search)
         let matches = entries.filter { row in
             let item = row.item
             guard format.isEmpty || item.format == format,
                   source.isEmpty || item.provider == source,
-                  search.isEmpty || [item.name,item.path,item.provider,row.managed?.release.variant ?? ""].contains(where:{ $0.localizedCaseInsensitiveContains(search) }) else { return false }
+                  row.index.matches(terms) else { return false }
             switch usage {
             case "Forgotten": return row.forgotten
             case "Active this month": return (row.frequency ?? 0) > 0
@@ -133,6 +144,9 @@ struct ModelQuery: Equatable {
             }
             let result:Bool?
             switch order {
+            case "Rating": result = compare(a.rating,b.rating)
+            case "Downloads": result = compare(a.profile?.downloads,b.profile?.downloads)
+            case "Likes": result = compare(a.profile?.likes,b.profile?.likes)
             case "Size": result = compare(a.item.bytes,b.item.bytes)
             case "Last use": result = compare(a.item.lastUsed,b.item.lastUsed)
             case "Frequency": result = compare(a.frequency,b.frequency)

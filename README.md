@@ -72,7 +72,7 @@ The registered macOS app ID is `codes.lonestar.hotmodel` under Lone Star Observa
 
 Expand a model to see its path and weight files. Numbered shards and components under a pipeline manifest share a row. Standalone files remain separate. Size sums the detected weights for local groups and the install manifest for managed downloads. Totals exclude unavailable sizes.
 
-Search by name or path, combine format, source and activity filters, and sort by name, size, last use or frequency. The arrow reverses the order. Unknown measurements sort last. Frequency counts calendar days with evidence of activity over the last 30 days. Repeated observations on the same day count once. A loaded model, file access or Mark Used Today can count as activity. The app cannot recover a complete history from before installation.
+Search the library with words in any order. The index includes names, paths, component files, variants, formats and cached Hub metadata. For example, `mlx image` finds entries matching both terms. Combine format, source and activity filters and sort by name, size, last use, frequency, rating, downloads or likes. The arrow reverses the order. Unknown measurements sort last. Frequency counts calendar days with evidence of activity over the last 30 days. Repeated observations on the same day count once. A loaded model, file access or Mark Used Today can count as activity. The app cannot recover a complete history from before installation.
 
 ## HotModel releases
 
@@ -95,6 +95,14 @@ gh workflow run macos.yml --ref "$tag" -f publish=true
 ```
 
 Always calculate the checksum after stapling. Publication requires a valid stapled ticket and a passing Gatekeeper assessment. The release job tests and packages again, verifies the draft installer and publishes only on success. Signing keys remain on the release Mac.
+
+### Model details
+
+In Discover, search Hugging Face first. The second field filters the loaded pages by name, task, tags, license, platform or input and output types. Load more pages to widen the search. Hot Today supports the same local filter. Sort by downloads, likes, trend score or personal rating.
+
+Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
+
+Expand a repository to read an excerpt when available, or open **Model card** for the publisher’s full description. The excerpt comes from the current main branch. Input and output labels describe the published task. Runtime labels are hints. HotModel caches metadata for managed repositories and keeps local filenames private.
 
 ### How Hot Today works
 

@@ -36,6 +36,18 @@ import WidgetKit
             store = storage
         } catch { fatal = error.localizedDescription }
     }
+    private var refreshedProfiles = Set<String>()
+    func indexManaged(_ repos:[String]) async {
+        for repo in repos {
+            guard !Task.isCancelled else { return }
+            guard !refreshedProfiles.contains(repo) else { continue }
+            guard let model = try? await ModelProfile.load(repo), !Task.isCancelled else { continue }
+            refreshedProfiles.insert(repo)
+            if state.profiles == nil { state.profiles = [:] }
+            if state.profiles?[repo] != model { state.profiles?[repo] = model }
+        }
+    }
+
     func start() {
         guard !started, fatal.isEmpty else { return }
         started = true

@@ -37,6 +37,8 @@ struct Library: View {
                 if app.checking { ProgressView().controlSize(.small) }
                 Button("Check Now",systemImage:"arrow.clockwise") { app.check() }.disabled(app.checking || !app.online)
             }
+        }.task(id:app.state.models.map { $0.release.repo }) {
+            await app.indexManaged(app.state.models.map { $0.release.repo })
         }.onChange(of:app.state) { _,_ in app.save() }
     }
     var inventory: some View {
@@ -103,7 +105,7 @@ struct ModelList: View {
                     Label("Filter",systemImage:[query.source,query.format,query.usage].allSatisfy(\.isEmpty) ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 }.fixedSize()
                 Picker("Sort by",selection:$query.order) {
-                    ForEach(["Name","Size","Last use","Frequency"],id:\.self) { Text($0).tag($0) }
+                    ForEach(["Name","Size","Last use","Frequency","Rating","Downloads","Likes"],id:\.self) { Text($0).tag($0) }
                 }.labelsHidden().frame(width:103)
                 Button { query.reverse.toggle() } label: {
                     Image(systemName:(query.order == "Name") != query.reverse ? "arrow.up" : "arrow.down")
@@ -182,6 +184,10 @@ struct InventoryRow: View {
             if let model = row.managed {
                 Text(model.status).font(.caption).foregroundStyle(accent).padding(.leading,21)
             }
+            if !compact {
+                ModelDetails(key:row.ratingKey,profile:row.profile,expanded:expanded,local:row.managed == nil)
+                    .padding(.leading,21)
+            }
             if expanded {
                 VStack(alignment:.leading,spacing:4) {
                     Text(item.path).textSelection(.enabled).foregroundStyle(.secondary)
@@ -243,6 +249,31 @@ struct Discover: View {
     @EnvironmentObject var app:Coordinator
     @State private var search = ""
     @State private var repos = [String]()
+    @State private var indexes = [String:SearchIndex]()
+    @State private var profiles = [String:ModelProfile]()
+    @State private var filter = ""
+    @State private var order = "Default"
+
+    func profile(_ repo:String) -> ModelProfile? {
+        hot ? app.today.first(where:{ $0.repo == repo })?.profile : profiles[repo]
+    }
+    var visible:[String] {
+        let terms = SearchIndex.tokens(filter)
+        let source = hot ? app.today.map(\.repo) : repos
+        let rows = source.filter { repo in
+            terms.isEmpty || (indexes[repo] ?? SearchIndex(profile(repo)?.searchFields ?? [repo])).matches(terms)
+        }
+        guard order != "Default" else { return rows }
+        func value(_ repo:String) -> Double {
+            switch order {
+            case "Rating": return Double(app.state.rating(repo))
+            case "Likes": return Double(profile(repo)?.likes ?? -1)
+            case "Trend": return profile(repo)?.trendingScore ?? -1
+            default: return Double(profile(repo)?.downloads ?? -1)
+            }
+        }
+        return rows.sorted { value($0) > value($1) }
+    }
     @State private var next:String?
     @State private var active = ""
     @State private var releases = [Release]()
@@ -269,19 +300,31 @@ struct Discover: View {
             }
             }
             HStack { ModelFilters(showTask:!hot) }.controlSize(.small)
+            HStack {
+                TextField("Filter results by name, task, format, license or platform",text:$filter)
+                    .textFieldStyle(.roundedBorder)
+                Picker("Sort",selection:$order) {
+                    ForEach(["Default","Downloads","Likes","Trend","Rating"],id:\.self) { Text($0) }
+                }.frame(width:155)
+            }
             if busy { ProgressView().controlSize(.small) }
             if !info.isEmpty { Text(info).foregroundStyle(.secondary) }
             List {
-                ForEach(hot ? app.today.map(\.repo) : repos,id:\.self) { repo in
+                let results = visible
+                if results.isEmpty && !filter.isEmpty {
+                    Button("No matches in loaded results · Clear filter") { filter = "" }.buttonStyle(.link)
+                }
+                ForEach(results,id:\.self) { repo in
                     VStack(alignment:.leading,spacing:8) {
                         Button { expand(repo) } label: {
                             Label(repo,systemImage:active == repo ? "chevron.down" : "chevron.right").font(.headline)
                         }.buttonStyle(.plain).disabled(busy)
+                        ModelDetails(key:repo,profile:profile(repo),expanded:active == repo)
+                            .padding(.leading)
                         if hot, let pick = app.today.first(where: { $0.repo == repo }) {
                             HStack {
                                 Text(pick.reason).foregroundStyle(.secondary).lineLimit(2)
                                 Spacer()
-                                Link("Model card",destination:URL(string:"https://huggingface.co")!.appending(path:repo))
                                 Button(active == repo ? "Hide variants" : "Choose download") { expand(repo) }.disabled(busy)
                             }.padding(.leading)
                         }
@@ -298,7 +341,7 @@ struct Discover: View {
                                 }.padding(.leading)
                             }
                         }
-                    }.padding(.vertical,5)
+                    }.padding(.vertical,10)
                 }
                 if let next { Button("Load More") { load(next) }.disabled(busy) }
             }
@@ -313,12 +356,16 @@ struct Discover: View {
     func load(_ page:String? = nil) {
         guard !busy else { return }
         busy = true; active = ""; info = ""
-        if page == nil { repos = []; next = nil }
+        if page == nil { repos = []; profiles = [:]; indexes = [:]; next = nil; filter = "" }
         Task {
             defer { busy = false }
             do {
                 let result = try await Catalog.search(search,page:page,token:Credentials.read(),format:app.state.format,task:app.state.task.isEmpty ? nil : app.state.task)
-                repos += result.repos.filter { !repos.contains($0) }
+                for model in result.repos {
+                    if profiles[model.id] == nil { repos.append(model.id) }
+                    profiles[model.id] = model
+                    indexes[model.id] = SearchIndex(model.searchFields)
+                }
                 next = result.next
                 if repos.isEmpty { info = "No matching repositories." }
             } catch { info = error.localizedDescription }

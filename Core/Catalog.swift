@@ -135,9 +135,8 @@ enum Catalog {
     }
 
     static func search(_ query: String, page: String?, token: String?, format: String? = nil, task: String? = nil) async throws
-        -> (repos: [String], next: String?) {
-        struct Row: Decodable { let id: String }
-        var url = endpoint.appending(queryItems: [URLQueryItem(name: "limit", value: "40")])
+        -> (repos: [ModelProfile], next: String?) {
+        var url = endpoint.appending(queryItems: [URLQueryItem(name: "limit", value: "40")] + ModelProfile.expansion)
         if !query.isEmpty { url.append(queryItems: [URLQueryItem(name: "search", value: query)]) }
         if let tag = format?.lowercased(), ["gguf", "mlx", "safetensors"].contains(tag) {
             url.append(queryItems: [URLQueryItem(name: "filter", value: tag)])
@@ -147,8 +146,8 @@ enum Catalog {
             guard let next = URL(string: page), next.path == endpoint.path else { throw HubError.invalid }
             url = next
         }
-        let (rows, next) = try await fetch([Row].self, url: url, token: token)
-        return (rows.map(\.id), next)
+        let (rows, next) = try await fetch([ModelProfile].self, url: url, token: token)
+        return (rows.filter { (try? api($0.id)) != nil }, next)
     }
 
     static func info(_ repo: String, revision: String? = nil, token: String?) async throws -> Model {
