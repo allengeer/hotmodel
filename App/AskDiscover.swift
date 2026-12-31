@@ -6,97 +6,102 @@ struct AskDiscover:View {
     let models:[ModelProfile]
     let open:(String) -> Void
     @State private var prompt = ""
-    @State private var selected = [String]()
-    @State private var comparing = false
-    @State private var matches = [ModelProfile]()
+    @State private var response:DiscoveryAnswer?
+    @State private var selected = Set<String>()
+    @State private var comparison = false
+    @State private var context:[ModelProfile]?
+    @State private var previous = ""
     @FocusState private var focused:Bool
 
+    private var rows:[ModelProfile] { response?.rows ?? context ?? models }
+    private var scope:[ModelProfile] { context ?? models }
+    private var ranked:Bool { response?.needsPurpose == false }
+
     var body:some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:12) {
             HStack {
                 Label("Ask Discover",systemImage:"text.magnifyingglass").font(.title2.bold())
                 Spacer()
+                Text("\(scope.count) of \(models.count) loaded models in context").foregroundStyle(.secondary)
+                Button("Reset") { reset() }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text("Search \(models.count) visible models using local keywords and task matches. Compare up to three.").foregroundStyle(.secondary)
             HStack {
-                TextField("Which models can transcribe audio?",text:$prompt)
-                    .focused($focused).onSubmit { search(prompt) }.textFieldStyle(.roundedBorder)
-                Button("Find") { search(prompt) }.buttonStyle(.borderedProminent)
+                TextField(comparison ? "Compare for what?" : "Which models are best for describing images?",text:$prompt)
+                    .focused($focused).onSubmit { ask(prompt) }.textFieldStyle(.roundedBorder)
+                Button(comparison ? "Rank top 10" : "Ask") { ask(prompt) }.buttonStyle(.borderedProminent)
             }.controlSize(.large)
             HStack {
-                ForEach(["Describe images","Coding on Apple silicon","Most popular under 8B","Compare models"],id:\.self) { suggestion in
-                    Button(suggestion) { prompt = suggestion; search(suggestion) }
+                ForEach(["Describe images","Coding on Apple silicon","Transcribe audio","Most popular under 8B"],id:\.self) { suggestion in
+                    Button(suggestion) { prompt = suggestion; ask(suggestion) }
                 }
             }.controlSize(.small)
-            HStack {
-                Text("\(matches.count) matches").font(.headline)
-                Spacer()
-                if !selected.isEmpty { Button("Clear selection") { selected = []; comparing = false } }
-                Button(comparing ? "Edit selection" : "Compare (\(selected.count)/3)") { comparing.toggle() }.disabled(selected.count < 2)
-            }
-            if comparing {
-                comparison
-            } else if matches.isEmpty {
-                ContentUnavailableView("No matching metadata",systemImage:"magnifyingglass",description:Text("Try fewer terms or load more results in Discover."))
+            if let response {
+                ScrollView {
+                    Text(response.text).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:.infinity,alignment:.leading).lineSpacing(3)
+                }.frame(height:response.needsPurpose || rows.isEmpty ? 54 : 124)
+                    .padding(10).background(.teal.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
             } else {
-                List(matches,id:\.id) { model in
-                    HStack {
-                        Toggle(isOn:Binding(get:{ selected.contains(model.id) },set:{ value in
-                            if value { selected.append(model.id) } else { selected.removeAll { $0 == model.id } }
-                        })) { Text("Select " + model.id) }.labelsHidden().toggleStyle(.checkbox)
-                            .disabled(selected.count >= 3 && !selected.contains(model.id))
-                        VStack(alignment:.leading,spacing:4) {
-                            Text(model.id).font(.headline).lineLimit(1).truncationMode(.middle)
-                            Text([model.summary,model.platform,model.flow].compactMap{$0}.joined(separator:" · "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            if let downloads = model.downloads { Text("\(downloads.formatted()) downloads · 30 days").font(.caption) }
-                        }
-                        Spacer()
-                        Button("View") { choose(model.id) }
-                    }.padding(.vertical,5)
-                }.listStyle(.inset)
+                Text("Ask about any loaded model or compare them for a specific task. Questions stay on this Mac.")
+                    .foregroundStyle(.secondary)
             }
-        }.padding(20).frame(width:700,height:520)
-        .onAppear { matches = models; focused = true }
+            HStack {
+                Text(ranked ? "Showing \(rows.count) of \(response?.total ?? 0) matches" : "Models in context").font(.headline)
+                Spacer()
+                if !selected.isEmpty { Button("Clear selection") { selected.removeAll() } }
+                Button(selected.isEmpty ? "Compare all…" : "Compare \(selected.count)…") {
+                    context = selected.isEmpty ? nil : models.filter { selected.contains($0.id) }
+                    selected.removeAll()
+                    prompt = ""
+                    ask("Compare models")
+                }.disabled(selected.count == 1)
+            }
+            List(Array(rows.enumerated()),id:\.element.id) { offset,model in
+                HStack(spacing:10) {
+                    Toggle(isOn:Binding(get:{ selected.contains(model.id) },set:{ value in
+                        if value { selected.insert(model.id) } else { selected.remove(model.id) }
+                    })) { Text("Select " + model.id) }.labelsHidden().toggleStyle(.checkbox)
+                    if ranked { Text("#\(offset+1)").monospacedDigit().foregroundStyle(.teal).frame(width:28) }
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(model.id).font(.headline).lineLimit(1).truncationMode(.middle)
+                        Text([model.summary,model.platform,model.flow].compactMap{$0}.joined(separator:" · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(metrics(model)).font(.caption).monospacedDigit()
+                    }
+                    Spacer()
+                    Button("View") { dismiss(); open(model.id) }
+                }.padding(.vertical,5)
+            }.listStyle(.inset)
+        }.padding(20).frame(width:730,height:560)
+        .onAppear { focused = true }
     }
 
-    func search(_ text:String) {
-        let query = DiscoveryQuery(text)
-        matches = query.results(models,state:app.state)
-        selected = query.comparison ? Array(matches.prefix(3).map(\.id)) : []
-        comparing = selected.count >= 2
+    func metrics(_ model:ModelProfile) -> String {
+        var values = [String]()
+        if let n = model.downloads { values.append("\(n.formatted()) downloads · 30 days") }
+        if let n = model.likes { values.append("\(n.formatted()) likes") }
+        if let n = model.trendingScore { values.append("Trend \(n.formatted(.number.precision(.fractionLength(0...1))))") }
+        if let n = app.state.ratings?[model.id] { values.append("My rating \(n)/5") }
+        return values.joined(separator:"   ")
     }
-    func choose(_ id:String) { dismiss(); open(id) }
-    var comparison:some View {
-        let choices = selected.compactMap { id in models.first { $0.id == id } }
-        return ScrollView {
-            Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:11) {
-                GridRow {
-                    Text("Model")
-                    ForEach(choices,id:\.id) { model in
-                        Button(model.id) { choose(model.id) }.buttonStyle(.link).font(.headline)
-                            .frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
-                    }
-                }
-                Divider()
-                metric("Task",choices) { $0.task }
-                metric("Input → Output",choices) { $0.flow }
-                metric("Platform",choices) { $0.platform }
-                metric("Parameters",choices) { $0.safetensors?.total?.formatted(.number.notation(.compactName)) }
-                metric("License",choices) { $0.tags?.first(where:{ $0.hasPrefix("license:") }).map { String($0.dropFirst(8)) } }
-                Divider()
-                metric("Downloads · 30d",choices) { $0.downloads?.formatted() }
-                metric("Likes",choices) { $0.likes?.formatted() }
-                metric("Trend",choices) { $0.trendingScore?.formatted(.number.precision(.fractionLength(0...1))) }
-                metric("My rating",choices) { self.app.state.ratings?[$0.id].map { "\($0) / 5" } }
-            }.padding(12).background(.teal.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
-        }
+
+    func reset() {
+        prompt = ""; previous = ""; context = nil; response = nil
+        selected.removeAll(); comparison = false; focused = true
     }
-    func metric(_ title:String,_ choices:[ModelProfile],_ value:@escaping (ModelProfile)->String?) -> some View {
-        GridRow {
-            Text(title).foregroundStyle(.secondary)
-            ForEach(choices,id:\.id) { item in Text(value(item) ?? "—").monospacedDigit() }
+
+    func ask(_ request:String) {
+        let result = DiscoveryAnswer.answer(request,models:scope,state:app.state,previous:previous)
+        response = result
+        selected.removeAll()
+        if result.needsPurpose {
+            comparison = true
+            context = result.rows
+            prompt = ""
+        } else {
+            previous = result.purpose
         }
+        focused = true
     }
 }

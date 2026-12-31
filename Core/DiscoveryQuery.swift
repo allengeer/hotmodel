@@ -10,6 +10,7 @@ struct DiscoveryQuery {
 
     init(_ request:String) {
         var text = " " + SearchIndex.tokens(request).joined(separator:" ") + " "
+        text = text.replacingOccurrences(of:" what s ",with:" what ").replacingOccurrences(of:" i m ",with:" i ")
         comparison = [" compare "," comparison "," versus "," vs "," difference "," differences "].contains { text.contains($0) }
         sort = text.contains(" liked ") || text.contains(" likes ") ? "likes" :
             text.contains(" popular ") || text.contains(" downloads ") || text.contains(" downloaded ") ? "downloads" :
@@ -23,8 +24,17 @@ struct DiscoveryQuery {
         }
         ceiling = limit
         for (phrase,token) in [
+            ("analyze images","vision"),("analyse images","vision"),("image analysis","vision"),
+            ("transcribing speech","transcribe"),("audio to text","transcribe"),
+            ("summarizing documents","summarize"),("summarize documents","summarize"),
+            ("generating code","coding"),("coding tasks","coding"),("writing software","coding"),
+            ("top 10",""),("top ten",""),("ranked by",""),("rank",""),
+            ("writing code","coding"),("code generation","coding"),("software development","coding"),
+            ("transcribing audio","transcribe"),("audio transcription","transcribe"),
+            ("speech recognition","transcribe"),("generating images","draw"),("image generation","draw"),
+            ("describing images","vision"),("image understanding","vision"),
             ("apple silicon","mlx"),("my mac","mlx"),("macos","mlx"),
-            ("transcribe audio","transcribe"),("speech to text","transcribe"),("audio to text","transcribe"),
+            ("transcribe audio","transcribe"),("speech to text","transcribe"),
             ("text to speech","tts"),("read aloud","tts"),
             ("text to image","draw"),("generate images","draw"),("create images","draw"),
             ("describe images","vision"),("understand images","vision"),("image captioning","vision"),
@@ -50,7 +60,10 @@ struct DiscoveryQuery {
                 case "transcribe","transcribes","transcription": return task == "automatic-speech-recognition"
                 case "tts": return task == "text-to-speech"
                 case "draw": return task == "text-to-image"
-                case "coding","code","programming": return index.matches(["code"]) || index.matches(["coding"])
+                case "coding","code","programming":
+                    return SearchIndex.tokens(([model.id] + (model.tags ?? [])).joined(separator:" ")).contains {
+                        $0.hasPrefix("code") || ["coding","programming"].contains($0)
+                    }
                 case "embeddings","embedding": return task == "feature-extraction" || index.matches(["embed"])
                 case "summarize","summarise","summarizes": return index.matches(["summar"])
                 case "translate","translates": return index.matches(["translat"])

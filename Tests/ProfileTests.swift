@@ -73,3 +73,26 @@ extension ProfileTests {
         XCTAssertTrue(ids("unavailablexyz").isEmpty)
     }
 }
+
+extension ProfileTests {
+    func testPurposeRanking() throws {
+        let models = try (1...15).map { i -> ModelProfile in
+            let task = i > 12 ? "text-to-image" : "automatic-speech-recognition"
+            let data = Data(#"{"id":"org/Voice\#(i)","pipeline_tag":"\#(task)","downloads":\#(i)}"#.utf8)
+            return try JSONDecoder().decode(ModelProfile.self,from:data)
+        }
+        func ask(_ question:String,_ previous:String = "") -> DiscoveryAnswer {
+            DiscoveryAnswer.answer(question,models:models,state:LibraryState(),previous:previous)
+        }
+        XCTAssertEqual(ask("Compare models").rows.count,15)
+        XCTAssertTrue(ask("Which models are best for this?").needsPurpose)
+        let answer = ask("Compare for transcribing audio")
+        XCTAssertEqual(answer.total,12)
+        XCTAssertEqual(answer.rows.count,10)
+        XCTAssertEqual(answer.rows.first?.id,"org/Voice12")
+        XCTAssertTrue(answer.text.contains("org/Voice12"))
+        XCTAssertEqual(ask("Which models are best for this?",answer.purpose).total,12)
+        XCTAssertEqual(ask("Top 10 for image generation").rows.count,3)
+        XCTAssertEqual(ask("Compare for coding").rows.count,0)
+    }
+}

@@ -299,9 +299,9 @@ struct Discover: View {
                 TextField("Search Hugging Face",text:$search).textFieldStyle(.roundedBorder).onSubmit { load() }
                 Button("Search") { load() }.disabled(busy)
                 Button("Ask Discover",systemImage:"text.magnifyingglass") { asking = true }
-                    .disabled(busy || visible.isEmpty)
+                    .disabled(busy || repos.isEmpty)
                     .sheet(isPresented:$asking) {
-                        AskDiscover(models:visible.compactMap { profiles[$0] }) { repo in
+                        AskDiscover(models:repos.compactMap { profiles[$0] }) { repo in
                             filter = repo
                             if active != repo { expand(repo) }
                         }.environmentObject(app)

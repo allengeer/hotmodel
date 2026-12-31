@@ -106,9 +106,11 @@ Expand a repository to read an excerpt when available, or open **Model card** fo
 
 ### Ask Discover
 
-Choose **Ask Discover** after a search. The dialog uses local phrase rules and keywords across the currently visible results. It never sends your question to a service. Try “Which models can transcribe audio?”, “Coding on Apple silicon” or “Most popular under 8B”. Apple silicon searches favor the MLX tag. Parameter limits use published Safetensors totals and exclude unknown sizes. Matches indicate metadata support only.
+Choose **Ask Discover** after a search. Each session starts with every model loaded across all Discover pages, including rows hidden by the local filter. Questions stay on this Mac. The answer panel uses published metadata, task keywords and local ratings. Try “Which models are best for transcribing audio?” or “What’s most popular under 8B?”. After asking about a task, you can refer to it as “this”.
 
-Select two or three models and choose **Compare**, or type “Compare” followed by two model names separated by “and”. The table shows tasks, inputs and outputs, platforms, parameter counts, licenses, popularity and your ratings. Select a name to review the download options. If a model is missing, widen the search or load more pages before opening the dialog.
+Choose **Compare all** or select models and choose **Compare**. Enter a purpose such as “coding on Apple silicon” when prompted. You can also ask “Compare for image generation” directly. Ask Discover explains its recommendation and ranks up to ten matches. Exact task and tag matches take priority, with downloads and likes breaking ties. You can request a specific ordering such as highest rated or smallest. Parameter limits require reported Safetensors totals. Apple silicon searches use MLX metadata. These rankings cannot establish task performance.
+
+Choose **View** to see download options or **Reset** to restore the full context. Load more pages in Discover to expand the pool.
 
 ### How Hot Today works
 
