@@ -68,7 +68,7 @@ private final class ChunkTransport: NSObject, URLSessionDataDelegate, @unchecked
                     completionHandler: @escaping (URLRequest?) -> Void) {
         guard request.url?.scheme == "https" else { completionHandler(nil); return }
         var next = request
-        if next.url?.host != "huggingface.co" {
+        if next.url?.host != task.originalRequest?.url?.host || next.url?.port != task.originalRequest?.url?.port {
             next.setValue(nil, forHTTPHeaderField: "Authorization")
         }
         next.setValue(task.originalRequest?.value(forHTTPHeaderField: "Range"), forHTTPHeaderField: "Range")
@@ -112,7 +112,7 @@ actor Downloads {
         let end = offset + length - 1
         request.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        if file.url.host == "huggingface.co", let token, !token.isEmpty {
+        if ["huggingface.co","civitai.com"].contains(file.url.host ?? ""), let token, !token.isEmpty {
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         }
         for attempt in 0...3 {
@@ -120,6 +120,9 @@ actor Downloads {
             do {
                 let (data, response) = try await fetch(request)
                 let code = response.statusCode
+                if file.url.host == "civitai.com", [401,403].contains(code) {
+                    throw TransferError("Check Civitai access and your API key in Preferences.")
+                }
                 if code == 408 || code == 429 || (500...599).contains(code) {
                     throw URLError(.resourceUnavailable)
                 }

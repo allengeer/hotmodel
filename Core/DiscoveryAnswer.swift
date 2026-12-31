@@ -60,14 +60,15 @@ struct DiscoveryAnswer {
         guard let first = ranked.first else {
             return Self(text:"I couldn’t find a match in the metadata for \(scope.count) models. Try a broader task or load another page in Discover.",rows:[],total:0,purpose:purpose,needsPurpose:false)
         }
+        let civit = first.civitID != nil
         let order:String
         switch query.wantsSmall ? "size" : query.sort {
         case "size": order = "smallest reported parameter count first"
-        case "likes": order = "most Hugging Face likes first"
-        case "downloads": order = "most downloads in the past 30 days first"
+        case "likes": order = "most likes first"
+        case "downloads": order = civit ? "most downloads first" : "most downloads in the past 30 days first"
         case "rating": order = "highest personal rating first"
         case "trend": order = "highest Hub trend score first"
-        default: order = "task and tag matches first, then 30-day downloads and likes"
+        default: order = "task and tag matches first, then downloads and likes"
         }
         let top = Array(ranked.prefix(10))
         var lines = ["I found \(ranked.count) \(ranked.count == 1 ? "match" : "matches") among \(scope.count) models."]
@@ -83,7 +84,7 @@ struct DiscoveryAnswer {
             case "likes": if let n = item.likes { facts.append("it has \(n.formatted()) likes") }
             case "rating": if let n = state.ratings?[item.id] { facts.append("you rated it \(n)/5") }
             case "trend": if let n = item.trendingScore { facts.append("its trend score is \(n.formatted())") }
-            default: if let n = item.downloads { facts.append("it had \(n.formatted()) downloads in 30 days") }
+            default: if let n = item.downloads { facts.append("it had \(n.formatted()) downloads" + (civit ? "" : " in 30 days")) }
             }
             return facts.isEmpty ? "its name or tags match your search" : facts.formatted(.list(type:.and))
         }

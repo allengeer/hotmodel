@@ -13,6 +13,7 @@ struct Release: Codable, Hashable, Sendable {
     let variant: String
     let format: String
     let bytes: Int64
+    var civit: CivitFile?
     var label: String { "\(repo) · \(variant)" }
 }
 
@@ -39,6 +40,7 @@ struct Installed: Codable, Identifiable, Equatable {
     var lastUsed: Date?
     var note: String?
     var status: String {
+        if release.civit != nil { return archived ? "Archived" : "Pinned Civitai version" }
         if archived { return "Archived" }
         if let note { return note }
         if update != nil { return "Update available" }
@@ -57,6 +59,7 @@ struct Job: Codable, Identifiable, Equatable {
 }
 
 struct LibraryState: Codable, Equatable {
+    var stacks: [LoRAStack]?
     var ratings: [String:Int]?
     var profiles: [String:ModelProfile]?
     var hotFeed: HotFeed?
@@ -108,7 +111,8 @@ struct ModelEntry: Identifiable {
         profile = managed.flatMap { state.profiles?[$0.release.repo] }
         rating = state.rating(managed?.release.repo ?? "local:" + item.path)
         let fields = [item.name,item.path,item.provider,item.format ?? "",managed?.release.variant ?? ""]
-        index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []))
+        let civit = managed?.release.civit.map { [$0.category,$0.base] } ?? []
+        index = SearchIndex(fields + item.parts + (profile?.searchFields ?? []) + civit)
         let key = managed?.id.uuidString ?? item.path
         frequency = item.lastUsed == nil ? nil : state.activeDays(key,last:item.lastUsed).count
         forgotten = Scheduler.forgotten(item.lastUsed,days:state.days)

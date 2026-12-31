@@ -14,6 +14,8 @@ struct HotFeed: Codable, Equatable {
     var records: [String:Double]?
 
     struct Candidate: Codable, Equatable {
+        var civitID: Int?
+        var civitSummary: String?
         let likes: Int?
         let downloads: Int?
         let pipeline_tag: String?

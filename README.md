@@ -47,7 +47,7 @@ Run the package in Installer. On the startup volume, HotModel opens automaticall
 - Downloads pin a commit, check free space, resume after interruptions and verify persisted bytes against upstream SHA-256 or Git blob IDs. These checks establish integrity relative to the provider, not publisher trust. Never execute untrusted model code.
 - Keep the selected volume mounted. Partial transfers live under `.hotmodel-partials`. Removing a queued job can leave partial bytes there. Archive moves a managed directory to `.hotmodel-archive` on the same volume. It does not reclaim space. Moving a model to Trash requires confirmation.
 - Last use comes from available Spotlight metadata, file access observations or Mark Used Today. Reads by other tools can affect estimates. Unknown use never triggers a forgotten warning.
-- Inventory and settings stay on the Mac. Hugging Face receives search terms and managed model requests. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
+- Inventory and settings stay on the Mac. Hugging Face receives Hub searches and managed Hub model requests. Choosing Civitai sends searches and download requests to Civitai and loads sample thumbnails from its CDN. A read token is optional and stored in Keychain. The app queries local provider APIs on ports 11434 and 1234. No telemetry.
 
 ## Build
 
@@ -103,6 +103,14 @@ In Discover, search Hugging Face first. The second field filters the loaded page
 Select a star to rate a repository on this Mac. Select the same star again to clear it. Ratings apply to all variants of a repository. External models use their local path. Hearts show Hub likes and the download count covers the last 30 days. Missing statistics stay blank.
 
 Expand a repository to read an excerpt when available, or open **Model card** for the publisher’s full description. The excerpt comes from the current main branch. Input and output labels describe the published task. Runtime labels are hints. HotModel caches metadata for managed repositories and keeps local filenames private.
+
+### Civitai and LoRA stacks
+
+Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Filter the loaded list by base, creator or category. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Inline previews use samples labeled level 1 by Civitai, including stills from video examples when available. Expand a model to see more samples, versions, trigger words and file sizes.
+
+Choose **Add to stack → New stack** on a LoRA version. Give the stack a name and category, then add other LoRAs with the same published base. Open **LoRA Stacks** to edit categories, remove members or download all missing files. Stacks are saved groups of pinned versions. They do not merge weights or run inference. Each file installs separately. Already installed, archived or queued files are skipped by SHA-256.
+
+Direct downloads require a primary SafeTensors file with successful scan results and a SHA-256 hash. Other versions link to the source page. Check the creator’s license and access terms. If required, save a Civitai API key in Preferences. The key uses a separate Keychain entry. Civitai versions stay pinned and are excluded from Hugging Face update checks.
 
 ### Ask Discover
 

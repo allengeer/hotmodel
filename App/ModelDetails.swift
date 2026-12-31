@@ -33,7 +33,7 @@ struct ModelDetails: View {
             }
         }.font(.caption)
         .task(id:expanded ? key : "") {
-            guard expanded, !local, excerpt == nil else { return }
+            guard profile?.civitID == nil, expanded, !local, excerpt == nil else { return }
             let value = try? await CardExcerpt.load(key)
             if !Task.isCancelled { excerpt = value }
         }
@@ -44,11 +44,11 @@ struct ModelDetails: View {
             HStack(spacing:12) {
                 if let downloads = profile.downloads {
                     Label(downloads.formatted(.number.notation(.compactName)),systemImage:"arrow.down.circle")
-                        .help("\(downloads.formatted()) Hub downloads in the last 30 days")
+                        .help(profile.civitID == nil ? "\(downloads.formatted()) Hub downloads in the last 30 days" : "\(downloads.formatted()) Civitai downloads")
                 }
                 if let likes = profile.likes {
                     Label(likes.formatted(.number.notation(.compactName)),systemImage:"heart")
-                        .help("\(likes.formatted()) Hugging Face likes")
+                        .help(profile.civitID == nil ? "\(likes.formatted()) Hugging Face likes" : "\(likes.formatted()) Civitai thumbs up")
                 }
                 if let trend = profile.trendingScore, trend > 0 {
                     Label(trend.formatted(.number.precision(.fractionLength(0...1))),systemImage:"chart.line.uptrend.xyaxis")
@@ -73,7 +73,9 @@ struct ModelDetails: View {
         }.fixedSize()
     }
     @ViewBuilder var card:some View {
-        if !local, (try? Catalog.api(key)) != nil {
+        if let id = profile?.civitID {
+            Link("Civitai ↗",destination:URL(string:"https://civitai.com/models/\(id)")!)
+        } else if !local, (try? Catalog.api(key)) != nil {
             Link(destination:URL(string:"https://huggingface.co")!.appending(path:key)) {
                 Label("Model card",systemImage:"arrow.up.right.square")
             }.fixedSize()

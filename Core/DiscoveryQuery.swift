@@ -28,6 +28,7 @@ struct DiscoveryQuery {
             ("transcribing speech","transcribe"),("audio to text","transcribe"),
             ("summarizing documents","summarize"),("summarize documents","summarize"),
             ("generating code","coding"),("coding tasks","coding"),("writing software","coding"),
+            ("loras","lora"),("videos","video"),("styles","style"),("video generation","video"),
             ("top 10",""),("top ten",""),("ranked by",""),("rank",""),
             ("writing code","coding"),("code generation","coding"),("software development","coding"),
             ("transcribing audio","transcribe"),("audio transcription","transcribe"),
@@ -59,7 +60,7 @@ struct DiscoveryQuery {
                 case "vision","images","photos","pictures": return task.contains("image") && task != "text-to-image" || index.matches(["vision"])
                 case "transcribe","transcribes","transcription": return task == "automatic-speech-recognition"
                 case "tts": return task == "text-to-speech"
-                case "draw": return task == "text-to-image"
+                case "draw": return task == "text-to-image" || (model.civitID != nil && model.tags?.contains("image") == true)
                 case "coding","code","programming":
                     return SearchIndex.tokens(([model.id] + (model.tags ?? [])).joined(separator:" ")).contains {
                         $0.hasPrefix("code") || ["coding","programming"].contains($0)

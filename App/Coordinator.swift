@@ -161,7 +161,7 @@ import WidgetKit
             await scan()
             var failed = false
             let token = Credentials.read()
-            for model in state.models where !model.archived {
+            for model in state.models where !model.archived && model.release.civit == nil {
                 do {
                     let result = try await Updates.newer(model.release,token:token)
                     guard let i = state.models.firstIndex(where: { $0.id == model.id && $0.release == model.release && !$0.archived }) else { continue }
@@ -182,6 +182,13 @@ import WidgetKit
             if !paused { runQueue() }
         }
     }
+    func queueCivit(_ releases:[Release]) {
+        do {
+            try state.queueCivit(releases,available:available)
+            save()
+            if !paused { runQueue() }
+        } catch { message = error.localizedDescription }
+    }
     func enqueue(_ release: Release, replacing: UUID? = nil) {
         guard !state.jobs.contains(where: { $0.release == release }),
               !state.models.contains(where: { $0.release == release }) else {
@@ -201,8 +208,13 @@ import WidgetKit
         transfer = Task { [self] in
             defer { progress = nil; transfer = nil; if !paused { runQueue() } }
             do {
-                let token = Credentials.read()
-                let files = try await Catalog.files(job.release,token:token)
+                let token = Credentials.read(civit:job.release.civit != nil)
+                let files:[Artifact]
+                if let ref = job.release.civit {
+                    files = [try ref.artifact(bytes:job.release.bytes)]
+                } else {
+                    files = try await Catalog.files(job.release,token:token)
+                }
                 try Task.checkCancellation()
                 let previous = state.models.first { $0.id == job.replace && !$0.archived }
                 guard online, job.replace == nil || previous != nil else { throw CocoaError(.fileNoSuchFile) }

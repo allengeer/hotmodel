@@ -32,7 +32,7 @@ struct AskDiscover:View {
                 Button(comparison ? "Rank top 10" : "Ask") { ask(prompt) }.buttonStyle(.borderedProminent)
             }.controlSize(.large)
             HStack {
-                ForEach(["Describe images","Coding on Apple silicon","Transcribe audio","Most popular under 8B"],id:\.self) { suggestion in
+                ForEach(models.first?.civitID == nil ? ["Describe images","Coding on Apple silicon","Transcribe audio","Most popular under 8B"] : ["Style LoRAs","Video LoRAs","Most downloaded","Most liked"],id:\.self) { suggestion in
                     Button(suggestion) { prompt = suggestion; ask(suggestion) }
                 }
             }.controlSize(.small)
@@ -79,7 +79,7 @@ struct AskDiscover:View {
 
     func metrics(_ model:ModelProfile) -> String {
         var values = [String]()
-        if let n = model.downloads { values.append("\(n.formatted()) downloads · 30 days") }
+        if let n = model.downloads { values.append("\(n.formatted()) downloads" + (model.civitID == nil ? " · 30 days" : "")) }
         if let n = model.likes { values.append("\(n.formatted()) likes") }
         if let n = model.trendingScore { values.append("Trend \(n.formatted(.number.precision(.fractionLength(0...1))))") }
         if let n = app.state.ratings?[model.id] { values.append("My rating \(n)/5") }

@@ -8,6 +8,7 @@ struct Library: View {
                 Label("Library",systemImage:"square.stack.3d.up").tag("Library")
                 Label("Hot Today",systemImage:"flame.fill").tag("Hot Today")
                 Label("Discover",systemImage:"magnifyingglass").tag("Discover")
+                Label("LoRA Stacks",systemImage:"square.stack.3d.forward.dottedline").tag("LoRA Stacks")
                 Label("Updates",systemImage:"arrow.down.circle").badge(app.updates.count).tag("Updates")
                 Label("Archive",systemImage:"archivebox").tag("Archive")
                 Label("Preferences",systemImage:"gearshape").tag("Preferences")
@@ -28,7 +29,8 @@ struct Library: View {
                     }.padding().background(.orange.opacity(0.1))
                 }
                 if app.section == "Hot Today" { Discover(hot:true) }
-                else if app.section == "Discover" { Discover() }
+                else if app.section == "Discover" { DiscoverySources() }
+                else if app.section == "LoRA Stacks" { StackLibrary() }
                 else if app.section == "Preferences" { Preferences() }
                 else { inventory }
                 if !app.state.jobs.isEmpty { Divider(); TransferBar().padding() }
@@ -38,14 +40,14 @@ struct Library: View {
                 Button("Check Now",systemImage:"arrow.clockwise") { app.check() }.disabled(app.checking || !app.online)
             }
         }.task(id:app.state.models.map { $0.release.repo }) {
-            await app.indexManaged(app.state.models.map { $0.release.repo })
+            await app.indexManaged(app.state.models.filter { $0.release.civit == nil }.map { $0.release.repo })
         }.onChange(of:app.state) { _,_ in app.save() }
     }
     var inventory: some View {
         let items = app.section == "Updates" ? app.updates : app.state.models.filter { $0.archived == (app.section == "Archive") }
         let external = app.section == "Library" ? app.external : []
         let owned = items.map { model in
-            ModelEntry(LocalItem(name:model.release.repo,path:model.folder.path,provider:"HotModel",
+            ModelEntry(LocalItem(name:model.release.repo,path:model.folder.path,provider:model.release.civit == nil ? "HotModel" : "Civitai",
                                  lastUsed:model.lastUsed,parts:app.modelParts[model.id] ?? [],
                                  format:model.release.format,bytes:model.release.bytes),state:app.state,managed:model)
         }
@@ -185,8 +187,16 @@ struct InventoryRow: View {
                 Text(model.status).font(.caption).foregroundStyle(accent).padding(.leading,21)
             }
             if !compact {
-                ModelDetails(key:row.ratingKey,profile:row.profile,expanded:expanded,local:row.managed == nil)
-                    .padding(.leading,21)
+                if let release = row.managed?.release, let file = release.civit {
+                    HStack {
+                        Text([release.format,file.category,file.base].joined(separator:" · "))
+                        Link("Civitai",destination:file.card)
+                        if release.format == "LoRA" { StackButton(release:release) }
+                    }.font(.caption).padding(.leading,21)
+                } else {
+                    ModelDetails(key:row.ratingKey,profile:row.profile,expanded:expanded,local:row.managed == nil)
+                        .padding(.leading,21)
+                }
             }
             if expanded {
                 VStack(alignment:.leading,spacing:4) {

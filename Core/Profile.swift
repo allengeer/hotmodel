@@ -30,6 +30,7 @@ extension ModelProfile {
         return copy
     }
     var task: String {
+        if let civitSummary { return civitSummary }
         switch pipeline_tag {
         case "image-text-to-text": return "Visual language model"
         case "text-generation": return "Text generation"
