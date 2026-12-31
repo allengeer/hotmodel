@@ -42,21 +42,45 @@ struct StackButton:View {
 struct StackLibrary:View {
     @EnvironmentObject var app:Coordinator
     @State private var search = ""
+    @State private var credentials = false
     @State private var removing:LoRAStack?
     @State private var editing:UUID?
     @State private var name = ""
     @State private var category = ""
     var body:some View {
         let stacks = app.state.stacks ?? []
+        let local = app.external.filter { $0.format == "LoRA" && SearchIndex([$0.name,$0.path]).matches(SearchIndex.tokens(search)) }
         let groups = Dictionary(grouping:stacks.filter { stack in
             SearchIndex([stack.name,stack.category,stack.base ?? ""] + stack.members.map(\.repo)).matches(SearchIndex.tokens(search))
         },by:\.category)
         VStack {
+            HStack {
+                Button(app.hasCivitKey ? "Civitai key saved" : "Set Civitai key",systemImage:"key") { credentials = true }
+                    .popover(isPresented:$credentials) { CivitKey().padding().frame(width:380) }
+                Spacer()
+                if let root = app.state.root {
+                    let folder = root.appendingPathComponent("loras")
+                    Button("Show loras folder",systemImage:"folder") { NSWorkspace.shared.open(folder) }
+                        .disabled(!FileManager.default.fileExists(atPath:folder.path)).help(folder.path)
+                }
+            }.onAppear { app.refreshKeyStatus() }
             TextField("Find a stack, category, base or LoRA",text:$search).textFieldStyle(.roundedBorder)
-            if stacks.isEmpty {
+            if stacks.isEmpty && local.isEmpty {
                 ContentUnavailableView("No LoRA stacks",systemImage:"square.stack.3d.up",description:Text("Open Discover → Civitai, expand a LoRA and choose Add to stack."))
             } else {
                 List {
+                    if !local.isEmpty {
+                        Section("Local LoRAs · loras") {
+                            ForEach(local,id:\.path) { item in
+                                HStack {
+                                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                                    Spacer()
+                                    if let bytes = item.bytes { Text(sizeLabel(bytes)) }
+                                    Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)]) }
+                                }
+                            }
+                        }
+                    }
                     ForEach(groups.keys.sorted(),id:\.self) { category in
                         Section(category) {
                             ForEach(groups[category] ?? []) { stack in

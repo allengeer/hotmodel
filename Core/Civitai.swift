@@ -57,6 +57,35 @@ extension LibraryState {
 }
 
 enum Civitai {
+    static let browsingLevel = 31
+    static let types = ["Checkpoint","TextualInversion","Hypernetwork","AestheticGradient","LORA","LoCon","DoRA","Controlnet","Upscaler","MotionModule","VAE","TextEncoder","UNet","CLIPVision","Poses","Wildcards","Workflows","ComfyWorkflows","Detection","VisionLanguage","CLIP","LLM","Other"]
+    static func allows(_ level:Int?) -> Bool {
+        guard let level, level > 0 else { return false }
+        return level & browsingLevel == level
+    }
+
+    static func checkAccount(_ data:Data,status:Int) throws {
+        struct Account:Decodable { let id:Int; let status:String? }
+        if status == 401 || status == 403 { throw TransferError("Civitai rejected this API key.") }
+        guard status == 200, let user = try? JSONDecoder().decode(Account.self,from:data),
+              user.id > 0, user.status != "banned" else {
+            throw TransferError("Couldn’t verify Civitai account access. Try again later.")
+        }
+    }
+
+    static func validateKey(_ token:String) async throws {
+        guard !token.isEmpty, !token.contains(where:{ $0.isWhitespace }) else {
+            throw TransferError("Enter a Civitai API key without spaces.")
+        }
+        var request = URLRequest(url:URL(string:"https://civitai.com/api/v1/me")!,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:15)
+        request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
+        let session = URLSession(configuration:.ephemeral)
+        defer { session.invalidateAndCancel() }
+        let (data,response) = try await session.data(for:request)
+        guard response.url == request.url, let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        try checkAccount(data,status:http.statusCode)
+    }
+
     struct Page:Decodable {
         struct Metadata:Decodable { let nextPage:String? }
         let items:[Item]
@@ -72,6 +101,8 @@ enum Civitai {
         let stats:Stats?
         let creator:Creator?
         let nsfw:Bool?
+        let nsfwLevel:Int?
+        var visible:Bool { nsfwLevel.map { ($0 & Civitai.browsingLevel) != 0 } ?? (nsfw == false) }
         let modelVersions:[Version]
         var key:String { "\(name) · Civitai #\(id)" }
         var category:String {
@@ -106,7 +137,7 @@ enum Civitai {
             let url:String?
             let nsfwLevel:Int?
             var thumbnail:URL? {
-                guard nsfwLevel == 1, type == "image" || type == "video",
+                guard Civitai.allows(nsfwLevel), type == "image" || type == "video",
                       let url, let source = URL(string:url), source.scheme == "https",
                       source.host == "image.civitai.com",source.pathComponents.count == 5 else { return nil }
                 let parts = source.pathComponents
@@ -133,16 +164,25 @@ enum Civitai {
         }
     }
 
-    static func search(_ text:String,type:String,page:String?,token:String?) async throws -> Page {
+    static func searchURL(_ text:String,type:String,page:String?) throws -> URL {
         let endpoint = URL(string:"https://civitai.com/api/v1/models")!
-        var url = endpoint.appending(queryItems:[.init(name:"limit",value:"15"),.init(name:"nsfw",value:"false")])
+        var url = endpoint.appending(queryItems:[.init(name:"limit",value:"15"),.init(name:"nsfw",value:"true"),.init(name:"browsinglevel",value:String(browsingLevel))])
         if !text.isEmpty { url.append(queryItems:[.init(name:"query",value:text)]) }
         if !type.isEmpty { url.append(queryItems:[.init(name:"types",value:type)]) }
         if let page {
             guard let next = URL(string:page),next.scheme == "https",next.host == endpoint.host,
                   next.path == endpoint.path,next.user == nil,next.password == nil,next.port == nil else { throw URLError(.badURL) }
-            url = next
+            guard var components = URLComponents(url:next,resolvingAgainstBaseURL:false) else { throw URLError(.badURL) }
+            let rest = (components.queryItems ?? []).filter { $0.name.lowercased() != "browsinglevel" }
+            components.queryItems = rest + [.init(name:"browsinglevel",value:String(browsingLevel))]
+            guard let pageURL = components.url else { throw URLError(.badURL) }
+            url = pageURL
         }
+        return url
+    }
+
+    static func search(_ text:String,type:String,page:String?,token:String?) async throws -> Page {
+        let url = try searchURL(text,type:type,page:page)
         var request = URLRequest(url:url,timeoutInterval:30)
         if let token,!token.isEmpty { request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization") }
         let (data,response) = try await URLSession.shared.data(for:request)

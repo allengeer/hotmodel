@@ -167,14 +167,15 @@ actor Downloads {
         return total
     }
 
-    func install(files: [Artifact], root: URL, name: String, replacing: URL?, token: String?,
+    func install(files: [Artifact], root: URL, name: String, replacing: URL?, token: String?, loRA:Bool = false,
                  progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         guard !running else { throw TransferError("A transfer is already running.") }
         running = true
         defer { running = false }
         try Storage.validate(name)
         let total = try validate(files)
-        let target = replacing ?? root.appendingPathComponent(name, isDirectory: true)
+        let destination = try Storage.installRoot(root,loRA:loRA)
+        let target = replacing ?? destination.appendingPathComponent(name, isDirectory: true)
         if let replacing {
             try Storage.managed(replacing, in: root)
         } else if FileManager.default.fileExists(atPath: target.path) {
@@ -260,6 +261,7 @@ actor Downloads {
         }
         try Task.checkCancellation()
         try receipt.write(to: payload.appendingPathComponent(Storage.receipt), options: .atomic)
-        return try Storage.activate(payload, target: target, root: root, replace: replacing != nil)
+        try Storage.folder(destination)
+        return try Storage.activate(payload, target: target, root: destination, replace: replacing != nil)
     }
 }

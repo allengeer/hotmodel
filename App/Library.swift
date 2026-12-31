@@ -10,6 +10,7 @@ struct Library: View {
                 Label("Hot Today",systemImage:"flame.fill").tag("Hot Today")
                 Label("Discover",systemImage:"magnifyingglass").tag("Discover")
                 Label("LoRA Stacks",systemImage:"square.stack.3d.forward.dottedline").tag("LoRA Stacks")
+                Label("Downloads",systemImage:"arrow.down.to.line").badge(app.state.jobs.count).tag("Downloads")
                 Label("Updates",systemImage:"arrow.down.circle").badge(app.updates.count).tag("Updates")
                 Label("Archive",systemImage:"archivebox").tag("Archive")
                 Label("Preferences",systemImage:"gearshape").tag("Preferences")
@@ -34,9 +35,10 @@ struct Library: View {
                 if app.section == "Hot Today" { Discover(hot:true) }
                 else if app.section == "Discover" { DiscoverySources() }
                 else if app.section == "LoRA Stacks" { StackLibrary() }
+                else if app.section == "Downloads" { DownloadQueue() }
                 else if app.section == "Preferences" { Preferences() }
                 else { inventory }
-                if !app.state.jobs.isEmpty { Divider(); TransferBar().padding() }
+                if app.section != "Downloads" && !app.state.jobs.isEmpty { Divider(); TransferBar().padding() }
             }
             .frame(minWidth:0,maxWidth:.infinity,maxHeight:.infinity)
             .navigationTitle(app.section)

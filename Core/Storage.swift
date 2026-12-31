@@ -39,6 +39,10 @@ enum Storage {
         return dir
     }
 
+    static func installRoot(_ root:URL,loRA:Bool) throws -> URL {
+        try loRA ? child(root,"loras") : root
+    }
+
     static func regular(_ url: URL) throws {
         let attrs = try fm.attributesOfItem(atPath: url.path)
         guard attrs[.type] as? FileAttributeType == .typeRegular,

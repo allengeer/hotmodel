@@ -40,7 +40,7 @@ final class CivitTests:XCTestCase {
             XCTAssertNil(model.modelVersions.first?.release(model))
         }
         let url = "https://image.civitai.com/a/b/original=true/123.mp4"
-        XCTAssertNil(Civitai.Version.Sample(type:"video",url:url,nsfwLevel:2).thumbnail)
+        XCTAssertNil(Civitai.Version.Sample(type:"video",url:url,nsfwLevel:32).thumbnail)
         XCTAssertNil(Civitai.Version.Sample(type:"image",url:"https://example.com/a/b/c/d.jpg",nsfwLevel:1).thumbnail)
         let still = try XCTUnwrap(Civitai.Version.Sample(type:"video",url:url,nsfwLevel:1).thumbnail)
         XCTAssertTrue(still.path.contains("anim=false"))
@@ -52,5 +52,39 @@ final class CivitTests:XCTestCase {
             _ = try await Civitai.search("",type:"",page:"https://example.com/api/v1/models",token:"fixture")
             XCTFail()
         } catch { XCTAssertEqual((error as? URLError)?.code,.badURL) }
+    }
+}
+
+extension CivitTests {
+    func testLevelAndTypeAcrossPages() throws {
+        for page in [nil,"https://civitai.com/api/v1/models?cursor=42&types=DoRA&browsinglevel=1"] {
+            let url = try Civitai.searchURL("ink",type:"DoRA",page:page)
+            let fields = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems ?? []
+            XCTAssertEqual(fields.filter { $0.name == "browsinglevel" }.map(\.value),["31"])
+            XCTAssertTrue(fields.contains(.init(name:"types",value:"DoRA")))
+        }
+        XCTAssertTrue(Civitai.allows(16))
+        XCTAssertFalse(Civitai.allows(nil))
+        XCTAssertFalse(Civitai.allows(32))
+    }
+    func testAccountValidation() throws {
+        let data = Data(#"{"id":42,"status":"active"}"#.utf8)
+        XCTAssertNoThrow(try Civitai.checkAccount(data,status:200))
+        XCTAssertThrowsError(try Civitai.checkAccount(data,status:401))
+        XCTAssertThrowsError(try Civitai.checkAccount(Data("{}".utf8),status:200))
+    }
+
+    @MainActor func testQueueRemoval() throws {
+        let app = Coordinator()
+        let first = Job(release:try release(1)), second = Job(release:try release(2))
+        app.state.jobs = [first,second]
+        app.progress = 0.5
+        app.removeJob(first.id)
+        XCTAssertEqual(app.state.jobs.count,2)
+        app.removeJob(second.id)
+        XCTAssertEqual(app.state.jobs,[first])
+        app.progress = nil
+        app.removeJob(first.id)
+        XCTAssertTrue(app.state.jobs.isEmpty)
     }
 }

@@ -3,7 +3,6 @@ import ServiceManagement
 
 struct Preferences: View {
     @EnvironmentObject var app: Coordinator
-    @State private var civitKey = ""
     @State private var token = ""
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var confirm = false
@@ -35,13 +34,7 @@ struct Preferences: View {
                 Text("Usage is an estimate. Review before removing a model. Archiving hides it from active checks and keeps it on this volume.")
                     .foregroundStyle(.secondary)
             }
-            Section("Civitai") {
-                SecureField("Optional API key",text:$civitKey)
-                HStack {
-                    Button("Save in Keychain") { saveCivit(civitKey) }.disabled(civitKey.isEmpty)
-                    Button("Remove Key") { saveCivit("") }
-                }
-            }
+            Section("Civitai") { CivitKey() }
             Section("Hugging Face") {
                 SecureField("Read token",text:$token)
                 HStack {
@@ -50,13 +43,6 @@ struct Preferences: View {
                 }
             }
         }.formStyle(.grouped)
-    }
-    func saveCivit(_ value:String) {
-        do {
-            try Credentials.save(value,civit:true)
-            civitKey = ""
-            app.message = value.isEmpty ? "Civitai key removed." : "Civitai key saved."
-        } catch { app.message = error.localizedDescription }
     }
     func save(_ value:String) {
         do { try Credentials.save(value); token = ""; app.message = value.isEmpty ? "Token removed." : "Token saved." }

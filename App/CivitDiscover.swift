@@ -18,6 +18,7 @@ struct CivitDiscover:View {
     @State private var query = ""
     @State private var type = "LORA"
     @State private var filter = ""
+    @State private var base = ""
     @State private var items = [Civitai.Item]()
     @State private var next:String?
     @State private var busy = false
@@ -29,6 +30,7 @@ struct CivitDiscover:View {
         let terms = SearchIndex.tokens(filter)
         return items.filter { item in
             if let selected { return selected == item.key }
+            guard base.isEmpty || item.modelVersions.contains(where:{ $0.baseModel == base }) else { return false }
             return terms.isEmpty || SearchIndex(item.profile.searchFields).matches(terms)
         }
     }
@@ -36,14 +38,22 @@ struct CivitDiscover:View {
         VStack(spacing:10) {
             HStack {
                 TextField("Search Civitai",text:$query).textFieldStyle(.roundedBorder).onSubmit { load() }
-                Picker("Type",selection:$type) {
-                    Text("All types").tag("")
-                    Text("LoRA").tag("LORA")
-                    Text("Checkpoint").tag("Checkpoint")
-                    Text("Embedding").tag("TextualInversion")
-                }.labelsHidden().frame(width:125).disabled(busy).onChange(of:type) { _,_ in load() }
                 Button("Search") { load() }.disabled(busy)
                 Button("Ask Discover") { asking = true }.disabled(items.isEmpty || busy)
+            }
+            HStack {
+                Picker("Model type",selection:$type) {
+                    Text("All types").tag("")
+                    ForEach(Civitai.types,id:\.self) { kind in
+                        Text(kind == "LORA" ? "LoRA" : kind == "TextualInversion" ? "Embedding" : kind).tag(kind)
+                    }
+                }.disabled(busy).onChange(of:type) { _,_ in load() }
+                Picker("Base",selection:$base) {
+                    Text("All bases").tag("")
+                    ForEach(Set(items.flatMap { $0.modelVersions.compactMap(\.baseModel) }).sorted(),id:\.self) { name in
+                        Text(name).tag(name)
+                    }
+                }.onChange(of:base) { _,_ in selected = nil }
             }
             HStack {
                 TextField("Filter by base, creator, category or tag",text:$filter)
@@ -72,12 +82,12 @@ struct CivitDiscover:View {
     func load(_ page:String? = nil) {
         guard !busy else { return }
         busy = true; error = ""; selected = nil
-        if page == nil { items = []; active = nil; next = nil; filter = "" }
+        if page == nil { items = []; base = ""; active = nil; next = nil; filter = "" }
         Task {
             defer { busy = false }
             do {
                 let batch = try await Civitai.search(query,type:type,page:page,token:Credentials.read(civit:true))
-                for item in batch.items where item.nsfw == false && !items.contains(where:{ $0.id == item.id }) {
+                for item in batch.items where item.visible && !items.contains(where:{ $0.id == item.id }) {
                     items.append(item)
                 }
                 next = batch.metadata?.nextPage
@@ -144,11 +154,37 @@ private struct CivitRow:View {
 
 struct SampleImage:View {
     let url:URL
+    @State private var zoomed = false
+    @State private var scale = 1.0
     var body:some View {
         AsyncImage(url:url) { phase in
             if let image = phase.image {
-                image.resizable().scaledToFill().frame(width:104,height:104).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius:10)).accessibilityLabel("Model sample")
+                Button { scale = 1; zoomed = true } label: {
+                    image.resizable().scaledToFill().frame(width:104,height:104).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius:10))
+                        .overlay(alignment:.bottomTrailing) {
+                            Image(systemName:"plus.magnifyingglass").padding(5).background(.regularMaterial,in:Circle()).padding(5)
+                        }
+                }.buttonStyle(.plain).accessibilityLabel("Enlarge model sample")
+                .sheet(isPresented:$zoomed) {
+                    VStack {
+                        HStack {
+                            Text("Model sample").font(.headline)
+                            Spacer()
+                            Slider(value:$scale,in:1...4).frame(width:160).accessibilityLabel("Zoom")
+                            Button("Fit") { scale = 1 }
+                            Button("Done") { zoomed = false }.keyboardShortcut(.cancelAction)
+                        }
+                        GeometryReader { area in
+                            ScrollView([.horizontal,.vertical]) {
+                                AsyncImage(url:URL(string:url.absoluteString.replacingOccurrences(of:"width=320",with:"width=1600"))) { large in
+                                    (large.image ?? image).resizable().scaledToFit()
+                                        .frame(width:area.size.width*scale,height:area.size.height*scale)
+                                }
+                            }.background(.black)
+                        }
+                    }.padding().frame(width:680,height:500)
+                }
             } else if phase.error == nil {
                 ProgressView().controlSize(.small).frame(width:104,height:104)
             }

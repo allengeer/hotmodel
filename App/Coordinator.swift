@@ -12,6 +12,9 @@ import WidgetKit
     @Published var message = ""
     @Published var fatal = ""
     @Published var available: Int64 = 0
+    @Published var hasCivitKey = false
+    @Published var keyBusy = false
+    @Published var keyNote = ""
     @Published var section = "Library"
     @Published var paused = false
     private var store: Store?
@@ -218,16 +221,17 @@ import WidgetKit
                 try Task.checkCancellation()
                 let previous = state.models.first { $0.id == job.replace && !$0.archived }
                 guard online, job.replace == nil || previous != nil else { throw CocoaError(.fileNoSuchFile) }
-                let target = previous?.folder ?? root.appendingPathComponent(job.name,isDirectory:true)
+                let destination = try Storage.installRoot(root,loRA:job.release.format == "LoRA")
+                let target = previous?.folder ?? destination.appendingPathComponent(job.name,isDirectory:true)
                 let folder: URL
                 // A crash can occur after atomic activation but before the database commit.
-                if (try? Storage.managed(target,in:root)) != nil,
+                if (try? Storage.managed(target,in:destination)) != nil,
                    let data = try? Data(contentsOf:target.appendingPathComponent(Storage.receipt)),
                    (try? JSONDecoder().decode([Artifact].self,from:data)) == files {
                     folder = target
                 } else {
                     folder = try await downloads.install(files:files,root:root,name:job.name,
-                    replacing:previous?.folder,token:token) { [weak self] fraction in
+                    replacing:previous?.folder,token:token,loRA:job.release.format == "LoRA") { [weak self] fraction in
                         Task { @MainActor [weak self] in
                             if self?.state.jobs.first?.id == job.id && self?.progress != nil {
                                 self?.progress = fraction
@@ -258,6 +262,9 @@ import WidgetKit
             return
         }
         do {
+            let parent = item.archived ? item.folder.deletingLastPathComponent().deletingLastPathComponent() : item.folder.deletingLastPathComponent()
+            let nested = item.release.format == "LoRA" && parent.standardizedFileURL.path == root.appendingPathComponent("loras").standardizedFileURL.path
+            let root = try Storage.installRoot(root,loRA:nested)
             if delete {
                 try Storage.delete(item.folder,root:root)
                 state.models.remove(at:i)

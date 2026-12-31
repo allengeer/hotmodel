@@ -81,7 +81,8 @@ enum Inventory {
             let key = group?.path ?? (directory.path + "/" + stem + (suffix == nil ? "." : ".shards.") + ext)
             let location = group ?? file
             let title = group?.lastPathComponent ?? (suffix == nil ? name : stem + "." + ext)
-            let format = ext == "gguf" ? "GGUF" : "Safetensors"
+            let lora = walker.level > 1 && file.pathComponents.suffix(walker.level).first?.lowercased() == "loras"
+            let format = lora ? "LoRA" : ext == "gguf" ? "GGUF" : "Safetensors"
             let path = min(representatives[key] ?? location.path,location.path)
             representatives[key] = path
             // The initial write and checksum pass are not evidence that a model was used.

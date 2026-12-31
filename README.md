@@ -106,11 +106,17 @@ Expand a repository to read an excerpt when available, or open **Model card** fo
 
 ### Civitai and LoRA stacks
 
-Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Filter the loaded list by base, creator or category. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Inline previews use samples labeled level 1 by Civitai, including stills from video examples when available. Expand a model to see more samples, versions, trigger words and file sizes.
+Choose **Discover → Civitai**. Search LoRAs, checkpoints, embeddings or all types. Filter the loaded list by base, creator or category. Ask Discover compares the loaded Civitai results using the catalog’s own counts. Search sends `browsinglevel=31` and includes mature results. HotModel checks sample level flags locally against the same mask. Click a thumbnail for a larger view, adjust zoom and scroll to pan. Video examples open as stills. Choose a model type for the remote search or a base to filter loaded results. Expand a model to see more samples, versions, trigger words and file sizes.
 
 Choose **Add to stack → New stack** on a LoRA version. Give the stack a name and category, then add other LoRAs with the same published base. Open **LoRA Stacks** to edit categories, remove members or download all missing files. Stacks are saved groups of pinned versions. They do not merge weights or run inference. Each file installs separately. Already installed, archived or queued files are skipped by SHA-256.
 
-Direct downloads require a primary SafeTensors file with successful scan results and a SHA-256 hash. Other versions link to the source page. Check the creator’s license and access terms. If required, save a Civitai API key in Preferences. The key uses a separate Keychain entry. Civitai versions stay pinned and are excluded from Hugging Face update checks.
+Direct downloads require a primary SafeTensors file with successful scan results and a SHA-256 hash. Other versions link to the source page. Check the creator’s license and access terms. If required, save a Civitai API key in Preferences. You can also set the key from **LoRA Stacks**. HotModel checks the account before replacing a key, then reads it back from Keychain. **Verify Saved Key** rechecks the stored key. Civitai versions stay pinned and are excluded from Hugging Face update checks.
+
+New LoRAs install in managed folders under `<library>/loras/`. Existing installations stay where they are. Local SafeTensors and GGUF files found under `loras` appear in the library and LoRA Stacks. Files without registry metadata can be revealed in Finder.
+
+### Downloads
+
+Open **Downloads** from the sidebar or **View queue** from the menu bar to see transfer order and progress. Pause before removing the active job. Removing a job leaves partial data on disk.
 
 ### Ask Discover
 

@@ -80,16 +80,13 @@ struct TransferBar: View {
                         Button("Pause") { app.pause() }
                     } else {
                         Button("Resume") { app.runQueue() }
-                        Button("Remove") {
-                            app.state.jobs.removeFirst()
-                            app.save()
-                            app.paused = false
-                            app.runQueue()
-                        }
+                        Button("Remove") { app.removeJob(job.id) }
                     }
                 }
                 ProgressView(value:app.progress ?? 0)
-                Text("\(app.state.jobs.count) queued · \(sizeLabel(job.release.bytes)) current transfer").font(.caption)
+                Button("View queue · \(app.state.jobs.count) downloads · \(sizeLabel(job.release.bytes)) current transfer") {
+                    app.show("Downloads")
+                }.buttonStyle(.link).font(.caption)
             }
         }
     }

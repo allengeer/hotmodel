@@ -85,3 +85,24 @@ final class DownloadTests: XCTestCase {
                                path: "aux/tokenizer.json"), Server(), text: "hello")
     }
 }
+
+extension DownloadTests {
+    func testLoRAFolderAndArchive() async throws {
+        let server = Server()
+        let engine = Downloads(chunkSize:3,fetch:{ request in
+            try await server.send(request,bytes:"abcdef",interrupt:false)
+        })
+        let file = artifact(path:"Ink.safetensors")
+        let installed = try await engine.install(files:[file],root:root,name:"Ink",replacing:nil,token:nil,loRA:true) { _ in }
+        let parent = root.appendingPathComponent("loras")
+        XCTAssertEqual(installed.deletingLastPathComponent().path,parent.path)
+        XCTAssertEqual(Inventory.files(at:root,provider:"Local").first?.format,"LoRA")
+        let archived = try Storage.archive(installed,root:parent)
+        XCTAssertEqual(try Storage.restore(archived,root:parent).path,installed.path)
+    }
+
+    func testLoRARejectsLinkedFolder() throws {
+        try FileManager.default.createSymbolicLink(at:root.appendingPathComponent("loras"),withDestinationURL:root)
+        XCTAssertThrowsError(try Storage.installRoot(root,loRA:true))
+    }
+}
